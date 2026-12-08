@@ -4,9 +4,11 @@ Start with the [README](README.md) for requirements and music setup, then read t
 
 ## Workflow
 
-Keep each change focused and reviewable. Branch from the current main branch; use `codex/<description>` for Codex-created branches. Coordinate changes to shared files such as `PlayerViewModel`, `ContentView`, and `PlayerBarView` when other work is in progress.
+Most work in this repository is done by agents. Their roles, branch conventions, and definition of done are in [AGENTS.md](AGENTS.md), and the plan they work from is [ROADMAP.md](ROADMAP.md). Human contributors should follow the same conventions where they apply.
 
-Describe the concrete problem, resulting behavior, and validation in the change description. Design future improvements from current requirements and code. There is no maintained implementation roadmap or proposal archive.
+Keep each change focused and reviewable. Branch from the current main branch. Coordinate changes to shared files such as `PlayerViewModel`, `ContentView`, and `PlayerBarView` when other work is in progress.
+
+Describe the concrete problem, resulting behavior, and validation in the change description, and name the roadmap goal it serves, if any.
 
 Keep queue decisions in `PlayQueue`, playback and recovery in the engine collaborators, and intent coordination in `PlayerViewModel`. Views should invoke the coordinator rather than control `AVPlayer` directly. Protocol changes must update the real engine and test mocks together. Changes to serialized state require explicit consideration of decoding existing files; default property values alone do not establish backward compatibility.
 

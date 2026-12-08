@@ -11,7 +11,7 @@ A SwiftUI music player for iOS and macOS that plays a local library bundled with
 | macOS deployment target | 26.2 |
 | Swift language mode | Swift 5 (`SWIFT_VERSION = 5.0`), using Xcode's bundled compiler |
 
-The project was created with Xcode 26.2 and uses filesystem-synchronized source folders. The Swift language mode is separate from the installed compiler version. The project also configures visionOS 26.2; the usage instructions here cover iOS and macOS.
+The project was created with Xcode 26.2 and uses filesystem-synchronized source folders. The Swift language mode is separate from the installed compiler version. The project still carries a visionOS 26.2 configuration, but only iOS and macOS are supported. The visionOS configuration is scheduled for removal (roadmap goal F6).
 
 ## Build and run
 
@@ -83,6 +83,8 @@ The modifier combinations avoid normal text-navigation shortcuts. Space enters t
 
 ## Developer documentation
 
+- [Roadmap](ROADMAP.md): the project's goals, phases, and how the plan changes.
+- [Agent rules](AGENTS.md): roles, decision rights, branch and handoff conventions, and project facts.
 - [Architecture](docs/architecture.md): component responsibilities, playback scope, persistence, recovery, and layout constraints.
 - [Contributing](CONTRIBUTING.md): development workflow, tests, and manual checks.
 - [Troubleshooting](docs/troubleshooting.md): library setup, build issues, playback recovery, and diagnostics.

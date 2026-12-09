@@ -1,73 +1,133 @@
-import Foundation
 import Combine
+import Foundation
+import OSLog
 
-/// Disk-backed user state. Writes are debounced so rapid mutations (e.g. scrub
-/// dragging) don't hit the filesystem on every tick.
-///
-/// Designed to grow: add fields to `State` and they'll be serialized without
-/// any changes here. JSON is used over SwiftData/Core Data because the state
-/// is tiny. Failed decoding falls back to default state.
-///
-/// Pass `fileURL: nil` to get an in-memory-only store (used by tests and
-/// previews).
+/// Persistent playback state. Pass a nil file URL for an in-memory store.
 @MainActor
 final class PersistenceStore: ObservableObject {
     struct State: Codable, Equatable {
-        // MARK: Playback
-        var lastTrackURL: URL?
-        var lastPosition: Double = 0
-        var isShuffled: Bool = false
-
-        // MARK: Preferences and history
-        /// Repeat mode for newly initialized state.
+        var lastTrack: SavedTrackReference?
+        var lastPosition = 0.0
+        var isShuffled = false
         var repeatMode: RepeatMode = .off
-        /// URLs the user has hearted. Stored as Set for O(1) membership;
-        /// Codable handles Set<URL> natively.
-        var favorites: Set<URL> = []
-        /// Most-recently-played track URLs, newest first. Capped by `LibraryListeningState`.
-        var recentlyPlayed: [URL] = []
-
-        // MARK: Scope and background state
-        /// The search query that produced the current playback scope, if
-        /// any. On relaunch the view model re-ranks the query against the
-        /// (possibly changed) library to rebuild the scope's track list, so
-        /// only the query itself needs persisting — not the resolved
-        /// results. Nil means scope is `.all`.
-        var lastScopeQuery: String? = nil
-        /// Retained JSON field. `AmbientBackground` reads the same-named
-        /// UserDefaults preference through `@AppStorage`, not this field.
-        var themedBackgroundsEnabled: Bool = true
+        var favorites: Set<SavedTrackReference> = []
+        var recentlyPlayed: [SavedTrackReference] = []
+        var lastScopeQuery: String?
     }
+
+    private struct Version: Decodable {
+        let version: Int
+    }
+
+    private struct VersionedState: Codable {
+        let version: Int
+        let state: State
+    }
+
+    private struct LegacyState: Decodable {
+        let state: State
+
+        private enum CodingKeys: String, CodingKey {
+            case lastTrackURL, lastPosition, isShuffled, repeatMode, favorites, recentlyPlayed, lastScopeQuery
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let lastTrackURL = try container.decodeIfPresent(URL.self, forKey: .lastTrackURL)
+            let lastPosition = try container.decode(Double.self, forKey: .lastPosition)
+            let isShuffled = try container.decode(Bool.self, forKey: .isShuffled)
+            let repeatMode: RepeatMode
+            let favorites: [URL]
+            let recentlyPlayed: [URL]
+            // These three fields were introduced together. Earlier files omit all three.
+            if container.contains(.repeatMode) || container.contains(.favorites) || container.contains(.recentlyPlayed) {
+                repeatMode = try container.decode(RepeatMode.self, forKey: .repeatMode)
+                favorites = try container.decode([URL].self, forKey: .favorites)
+                recentlyPlayed = try container.decode([URL].self, forKey: .recentlyPlayed)
+            } else {
+                repeatMode = .off
+                favorites = []
+                recentlyPlayed = []
+            }
+            var seenRecentTracks: Set<SavedTrackReference> = []
+            let recentTracks = recentlyPlayed.map(SavedTrackReference.init(url:)).filter { seenRecentTracks.insert($0).inserted }
+            state = State(
+                lastTrack: lastTrackURL.map(SavedTrackReference.init(url:)),
+                lastPosition: lastPosition,
+                isShuffled: isShuffled,
+                repeatMode: repeatMode,
+                favorites: Set(favorites.map(SavedTrackReference.init(url:))),
+                recentlyPlayed: recentTracks,
+                lastScopeQuery: try container.decodeIfPresent(String.self, forKey: .lastScopeQuery)
+            )
+        }
+    }
+
+    private enum LoadError: Error {
+        case unsupportedVersion
+    }
+
+    private static let currentVersion = 1
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "AnimenzPlayer",
+        category: "persistence"
+    )
 
     @Published private(set) var state: State
 
-    private let fileURL: URL?
+    private let versionedURL: URL?
     private let debouncer: Debouncer
+    private var needsWrite = false
 
+    /// The file URL identifies the legacy file. The versioned file is its sibling.
     init(fileURL: URL? = PersistenceStore.defaultFileURL(), debounce: TimeInterval = 0.5) {
-        self.fileURL = fileURL
-        self.debouncer = Debouncer(interval: debounce)
-        self.state = fileURL.flatMap(Self.loadState(from:)) ?? State()
+        debouncer = Debouncer(interval: debounce)
+        guard let fileURL else {
+            state = State()
+            versionedURL = nil
+            return
+        }
+
+        let target = fileURL.deletingPathExtension().appendingPathExtension("versioned.json")
+        do {
+            if let data = try Self.readIfPresent(target) {
+                let decoder = JSONDecoder()
+                guard try decoder.decode(Version.self, from: data).version == Self.currentVersion else {
+                    throw LoadError.unsupportedVersion
+                }
+                state = try decoder.decode(VersionedState.self, from: data).state
+            } else if let data = try Self.readIfPresent(fileURL) {
+                state = try JSONDecoder().decode(LegacyState.self, from: data).state
+                needsWrite = true
+            } else {
+                state = State()
+            }
+            versionedURL = target
+        } catch {
+            Self.reportFailure("load", error)
+            state = State()
+            versionedURL = nil
+        }
     }
 
     /// Mutates state and schedules a debounced write.
     func update(_ transform: (inout State) -> Void) {
-        transform(&state)
-        scheduleWrite()
+        var updated = state
+        transform(&updated)
+        guard updated != state else { return }
+        state = updated
+        needsWrite = true
+        debouncer.schedule { [weak self] in
+            self?.writeNow()
+        }
     }
 
-    /// Flush pending writes immediately. Call from e.g. `scenePhase == .background`.
+    /// Flush pending writes immediately when the app goes inactive.
     func flush() {
         debouncer.cancel()
         writeNow()
     }
 
-    // MARK: - Defaults
-
-    /// `nonisolated` so this can be called from default-argument expressions,
-    /// which Swift evaluates in a synchronous nonisolated context even when
-    /// the initializer itself is `@MainActor`. The body only touches
-    /// `FileManager` and `Bundle`, neither of which is actor-isolated.
     nonisolated static func defaultFileURL() -> URL? {
         let fm = FileManager.default
         guard
@@ -80,44 +140,51 @@ final class PersistenceStore: ObservableObject {
         else { return nil }
 
         let bundleID = Bundle.main.bundleIdentifier ?? "AnimenzPlayer"
-        let dir = base.appendingPathComponent(bundleID, isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("player-state.json")
-    }
-
-    // MARK: - Private
-
-    private func scheduleWrite() {
-        debouncer.schedule { [weak self] in
-            self?.writeNow()
-        }
+        let directory = base.appendingPathComponent(bundleID, isDirectory: true)
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("player-state.json")
     }
 
     private func writeNow() {
-        guard let fileURL else { return }
+        guard needsWrite, let versionedURL else { return }
         do {
-            let data = try JSONEncoder().encode(state)
-            try data.write(to: fileURL, options: .atomic)
+            let payload = VersionedState(version: Self.currentVersion, state: state)
+            let data = try JSONEncoder().encode(payload)
+            try data.write(to: versionedURL, options: .atomic)
+            needsWrite = false
         } catch {
-            // Persistence is best-effort — losing state on write failure is
-            // recoverable (worst case the user's last position doesn't survive).
-            print("PersistenceStore: write failed — \(error)")
+            Self.reportFailure("write", error)
         }
     }
 
-    private static func loadState(from url: URL) -> State? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(State.self, from: data)
+    private static func readIfPresent(_ url: URL) throws -> Data? {
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return nil
+        }
+        // Detect a broken symlink or a file that disappeared after inspection as a
+        // read failure, so a damaged or changing path cannot be replaced silently.
+        return try Data(contentsOf: url)
+    }
+
+    private static func reportFailure(_ operation: String, _ error: Error) {
+        let details = error as NSError
+        logger.error(
+            "Saved state \(operation, privacy: .public) failed (\(details.domain, privacy: .public) \(details.code, privacy: .public))"
+        )
+        PlaybackDiagnostics.record("persistence.\(operation)_failed", PlaybackDiagnostics.errorFields(error))
     }
 }
 
-/// Tiny debouncer. Not thread-safe by design — meant to be called from a
-/// single actor (here, MainActor).
+/// Coalesces successive writes on the main actor.
 final class Debouncer {
     private let interval: TimeInterval
     private var workItem: DispatchWorkItem?
 
-    init(interval: TimeInterval) { self.interval = interval }
+    init(interval: TimeInterval) {
+        self.interval = interval
+    }
 
     func schedule(_ action: @escaping () -> Void) {
         workItem?.cancel()

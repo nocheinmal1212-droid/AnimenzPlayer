@@ -221,7 +221,7 @@ final class PlayerViewModelTests: XCTestCase {
         vm.toggleFavorite(track)
         XCTAssertEqual(changes, 1)
         XCTAssertEqual(vm.favoriteTracks, [track])
-        XCTAssertEqual(persistence.state.favorites, [track.url])
+        XCTAssertEqual(persistence.state.favorites, [track.savedReference])
 
         vm.toggleFavorite(track)
         XCTAssertEqual(changes, 2)
@@ -241,7 +241,7 @@ final class PlayerViewModelTests: XCTestCase {
 
         let expected = [replayed] + tracks.suffix(50).reversed().filter { $0 != replayed }
         XCTAssertEqual(listeningState.recentlyPlayedTracks(in: tracks), expected)
-        XCTAssertEqual(persistence.state.recentlyPlayed, expected.map(\.url))
+        XCTAssertEqual(persistence.state.recentlyPlayed, expected.map(\.savedReference))
     }
 
     // MARK: - Engine errors propagate
@@ -270,6 +270,32 @@ final class PlayerViewModelTests: XCTestCase {
     }
 
     // MARK: - Time updates wire through
+
+    func testFlushDuringRestoreKeepsSavedTrackAndPosition() async {
+        let track = TestTrack.make(index: 1)
+        let initialState = PersistenceStore.State(lastTrack: track.savedReference, lastPosition: 83.5)
+        let (vm, engine, _, persistence) = makeViewModel(tracks: [track], initialState: initialState)
+
+        engine.simulateTimeTick(0)
+        vm.flushPendingState()
+        XCTAssertEqual(persistence.state.lastTrack, track.savedReference)
+        XCTAssertEqual(persistence.state.lastPosition, 83.5)
+
+        await vm.playbackTask?.value
+        XCTAssertEqual(engine.seekTargets, [83.5])
+        XCTAssertEqual(persistence.state.lastPosition, 83.5)
+    }
+
+    func testFlushWithoutLibraryKeepsSavedTrackAndPosition() async {
+        let track = TestTrack.make(index: 1)
+        let initialState = PersistenceStore.State(lastTrack: track.savedReference, lastPosition: 83.5)
+        let (vm, _, _, persistence) = makeViewModel(tracks: [], initialState: initialState)
+
+        vm.flushPendingState()
+
+        XCTAssertEqual(persistence.state.lastTrack, track.savedReference)
+        XCTAssertEqual(persistence.state.lastPosition, 83.5)
+    }
 
     func testEngineTimeUpdatesProgress() async {
         let (vm, engine, _, _) = makeViewModel()

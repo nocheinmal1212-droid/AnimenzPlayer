@@ -2,13 +2,13 @@
 
 - **From → To:** Tech Lead → Design Owner
 - **Goals:** F5, F7
-- **Status:** Open (2026-12-08, Maintainer approved F5 implementation with fixtures, release information guidance pending)
+- **Status:** Open (2026-12-08, F5 approved and verified with fixtures, release information guidance pending)
 
 ## Context
 
 Favorites, history, and the resume track are saved as absolute file URLs. A new iPhone build can change its app bundle path even when the saved-state file survives. A Mac build at a different location has the same problem. If state decoding fails, a later background flush can overwrite the original file with defaults. A flush can also clear the saved resume track while the app is still restoring it.
 
-The assessment used the repository's state definitions and synthetic fixtures in temporary storage. Device verification is pending.
+The migration passed the full test suite on Mac and iPhone Simulator using synthetic state and temporary storage. Device verification is pending.
 
 ## Ask or decision
 

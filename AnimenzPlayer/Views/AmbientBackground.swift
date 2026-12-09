@@ -10,7 +10,7 @@ import SwiftUI
 /// See docs/architecture.md for the background and navigation layout constraints.
 ///
 /// Gated by the `themedBackgroundsEnabled` UserDefaults preference via
-/// `@AppStorage`. The same-named JSON state field is not read here.
+/// `@AppStorage`.
 struct AmbientBackground: View {
     let scope: PlaybackScope
     let library: [Track]

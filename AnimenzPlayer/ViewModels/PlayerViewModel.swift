@@ -45,8 +45,8 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    var favorites: Set<URL> { listeningState.favorites }
-    var recentlyPlayed: [URL] { listeningState.recentlyPlayed }
+    var favorites: Set<URL> { Set(favoriteTracks.map(\.url)) }
+    var recentlyPlayed: [URL] { recentlyPlayedTracks.map(\.url) }
 
     /// Exposed so views can observe the countdown / start / stop.
     let sleepTimer: SleepTimer
@@ -211,7 +211,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func isFavorite(_ track: Track) -> Bool {
-        favorites.contains(track.url)
+        listeningState.isFavorite(track)
     }
 
     func toggleFavorite(_ track: Track) {
@@ -279,7 +279,8 @@ final class PlayerViewModel: ObservableObject {
     /// Call from `ScenePhase == .background` (or app termination on macOS) to
     /// make sure last-position state hits disk before the process is snapshotted.
     func flushPendingState() {
-        session.flush(track: currentTrack, position: progress)
+        let track = playbackTask == nil ? currentTrack : nil
+        session.flush(track: track, position: progress)
     }
 
     // MARK: - Engine wiring
@@ -288,6 +289,7 @@ final class PlayerViewModel: ObservableObject {
         engine.onTimeChange = { [weak self] time in
             guard let self else { return }
             self.progressModel.progress = time
+            guard self.playbackTask == nil, self.currentTrack != nil else { return }
             self.session.savePositionIfDue(time)
         }
         engine.onDurationChange = { [weak self] dur in

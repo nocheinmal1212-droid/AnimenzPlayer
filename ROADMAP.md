@@ -148,7 +148,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - A future format change has a documented, tested path.
   - A decoding failure is visible in diagnostics instead of silently wiping data.
 - **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** In progress (Maintainer approved fixture-based implementation of the migration in [handoff 0005](docs/handoffs/0005-foundation-decisions.md))
+- **Lead:** Tech Lead · **Status:** Done (approved fixture-based migration, 116 macOS and 97 iPhone Simulator tests passed)
 
 ### F6 Supported platforms match intent
 

@@ -15,7 +15,8 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `PlaybackScope` / `PlayQueue` | Scope value/snapshot and ordered traversal, shuffle, previous/next, repeat-aware completion |
 | `PlaybackEngine` / `AVPlayerEngine` | Playback interface and AVPlayer implementation, load/seek generations, time and state observation |
 | `PlaybackRecovery` / `PlaybackActivity` | Bounded retry policy, playback intent, sleep suspension, and paired macOS idle-sleep activity |
-| `PersistenceStore` | Codable JSON state and debounced writes |
+| `PersistenceStore` | Versioned JSON, legacy migration, and debounced writes |
+| `SavedTrackReference` | Persistent identity for bundled tracks across bundle locations |
 | `PlaybackSessionStore` | Session restoration, playback preference updates, and position write throttling |
 | `LibraryListeningState` | Favorites, recent-play ordering, and lookup in the current library |
 | `NowPlayingController` | Throttled system playback state, metadata and artwork refresh, remote commands, and iOS interruption callbacks |
@@ -39,15 +40,15 @@ A search scope contains its query and a snapshot of results. Clearing search or 
 
 Only the search query is persisted for scope restoration. On launch it is re-ranked against the current library; an empty result falls back to All. Favorites and Recent scopes themselves are not restored, although favorites and history are saved.
 
-`AmbientBackground` resolves the active search scope to a show and selects representative library artwork. It reads `@AppStorage("themedBackgroundsEnabled")`, defaulting to true. A same-named field also exists in JSON state, but it is not the preference read by the view. No settings UI currently exposes this preference.
+`AmbientBackground` resolves the active search scope to a show and selects representative library artwork. Its preference is stored in UserDefaults through `@AppStorage("themedBackgroundsEnabled")` and defaults to true.
 
 ## State and playback lifetime
 
 The coordinator and mutable playback collaborators use main-actor isolation. Load generations and playback intent prevent older asynchronous operations from overriding a newer selection or Pause. Natural completion consults repeat mode, with end-of-track sleep-timer expiration taking precedence.
 
-`PersistenceStore` saves `player-state.json` under Application Support and the bundle identifier. State includes last track/position, shuffle, repeat, favorites, recent history, and the scope query. Writes are debounced by 500 ms. `PlaybackSessionStore` resolves the saved track and search scope against the current library and throttles progress persistence to roughly five-second buckets. Inactive/background scene transitions flush pending state. Restoration loads the saved track and position without automatically starting playback.
+`PersistenceStore` saves `player-state.versioned.json` under Application Support and the bundle identifier. State includes the last track and position, shuffle, repeat, favorites, recent history, and the scope query. Bundled tracks are stored by filename and resolved against the current library. Missing tracks stay in saved state. Writes are debounced by 500 ms. `PlaybackSessionStore` throttles progress persistence to roughly five-second buckets. Inactive or background transitions flush pending state, including while a track is still being restored. Restoration starts paused.
 
-The store uses synthesized `Codable` decoding. If decoding fails, it falls back to a fresh `State`. Initial values on nonoptional properties do not guarantee that older files missing those keys decode successfully. Preserve the existing schema during unrelated work; any schema change needs deliberate compatibility handling and validation.
+When only the legacy `player-state.json` exists, the store reads the historical fields and creates the versioned file on the next successful write. The legacy file stays in place for rollback. The versioned file wraps the state in a `version` and `state` envelope. Future formats should decode each known version into the current state, with fixtures for each version and tests for failed writes. If a file is unreadable, malformed, or from an unsupported version, the store logs a local diagnostic and keeps changes in memory for that session. Atomic writes preserve existing disk contents if a write fails.
 
 ## Recovery and diagnostics
 

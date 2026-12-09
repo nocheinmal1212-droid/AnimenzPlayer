@@ -83,7 +83,7 @@ final class PlaybackDiagnosticsTests: XCTestCase {
         do {
             _ = try await logger.exportData()
             XCTFail("Expected export to fail when no log could be saved")
-        } catch { }
+        } catch {}
         try FileManager.default.removeItem(at: blocker)
         logger.record("recovered")
         let data = try await logger.exportData()
@@ -95,7 +95,8 @@ final class PlaybackDiagnosticsTests: XCTestCase {
         let dir = directory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let logger = PlaybackDiagnostics(directory: dir, maxFileBytes: 1024)
-        logger.record("oversized", fields: Dictionary(uniqueKeysWithValues: (0..<32).map { (String($0), String(repeating: "x", count: 2000)) }))
+        logger.record(
+            "oversized", fields: Dictionary(uniqueKeysWithValues: (0..<32).map { (String($0), String(repeating: "x", count: 2000)) }))
         let entries = try events(await logger.exportData())
         let fields = try XCTUnwrap(entries.last?["fields"] as? [String: String])
         XCTAssertNotNil(fields["truncated"])
@@ -107,7 +108,8 @@ final class PlaybackDiagnosticsTests: XCTestCase {
         let relocated = URL(fileURLWithPath: "/Applications/Player.app/Music/My Song.m4a")
         XCTAssertEqual(PlaybackDiagnostics.trackID(first), PlaybackDiagnostics.trackID(relocated))
         XCTAssertFalse(PlaybackDiagnostics.trackID(first).contains("Song"))
-        let error = NSError(domain: "AVFoundationErrorDomain", code: -1, userInfo: [NSLocalizedDescriptionKey: first.path, NSURLErrorKey: first])
+        let error = NSError(
+            domain: "AVFoundationErrorDomain", code: -1, userInfo: [NSLocalizedDescriptionKey: first.path, NSURLErrorKey: first])
         XCTAssertEqual(PlaybackDiagnostics.errorFields(error), ["errorDomain": "AVFoundationErrorDomain", "errorCode": "-1"])
     }
 }

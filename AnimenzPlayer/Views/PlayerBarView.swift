@@ -19,8 +19,8 @@ struct PlayerBarView: View {
         .padding(.vertical, 20)
         .frame(maxWidth: .infinity)
         .background(barBackground)
-        .clipped()                                  // belt — clips any residual overflow
-        .overlay(alignment: .top) { topDivider }    // hairline separator from the list
+        .clipped()  // belt — clips any residual overflow
+        .overlay(alignment: .top) { topDivider }  // hairline separator from the list
         .task(id: player.currentTrack?.id) {
             await loadArtwork()
         }
@@ -47,7 +47,7 @@ struct PlayerBarView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()                  // suspenders — clip before blur
+                        .clipped()  // suspenders — clip before blur
                         .blur(radius: 48)
                         .saturation(1.4)
                         .opacity(0.35)
@@ -169,7 +169,9 @@ struct PlayerBarView: View {
     /// gets `frame(maxWidth: .infinity)` so they divide available width evenly.
     private var controlButtons: some View {
         HStack(spacing: 0) {
-            Button { player.isShuffled.toggle() } label: {
+            Button {
+                player.isShuffled.toggle()
+            } label: {
                 Image(systemName: "shuffle")
                     .foregroundStyle(
                         player.isShuffled ? Color.accentColor : Color.primary.opacity(0.75)
@@ -189,7 +191,9 @@ struct PlayerBarView: View {
             .accessibilityLabel("Previous track")
             .frame(maxWidth: .infinity)
 
-            Button { player.togglePlayPause() } label: {
+            Button {
+                player.togglePlayPause()
+            } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 48))
                     .symbolRenderingMode(.hierarchical)
@@ -257,9 +261,10 @@ struct PlayerBarView: View {
 
 #Preview {
     PlayerBarView()
-        .environmentObject(PlayerViewModel(
-            library: LibraryStore(autoload: false),
-            engine: AVPlayerEngine(),
-            persistence: PersistenceStore(fileURL: nil)
-        ))
+        .environmentObject(
+            PlayerViewModel(
+                library: LibraryStore(autoload: false),
+                engine: AVPlayerEngine(),
+                persistence: PersistenceStore(fileURL: nil)
+            ))
 }

@@ -121,32 +121,32 @@ enum ShowCatalog {
     // Adding a new alias is a one-line change that the search engine picks
     // up without further wiring.
     static let canonicalAliases: [String: String] = [
-        "aot":   "Attack on Titan",
-        "snk":   "Attack on Titan",   // Shingeki no Kyojin
-        "jjk":   "Jujutsu Kaisen",
-        "sao":   "Sword Art Online",
-        "fma":   "Fullmetal Alchemist",
-        "fmab":  "Fullmetal Alchemist",
-        "mha":   "My Hero Academia",
-        "bnha":  "My Hero Academia",
-        "csm":   "Chainsaw Man",
-        "kny":   "Demon Slayer",       // Kimetsu no Yaiba
-        "nge":   "Neon Genesis Evangelion",
-        "eva":   "Neon Genesis Evangelion",
-        "fsn":   "Fate/stay night",
-        "klk":   "Kill la Kill",
-        "jjba":  "JoJo's Bizarre Adventure",
-        "jojo":  "JoJo's Bizarre Adventure",
-        "ngnl":  "No Game No Life",
-        "mia":   "Made in Abyss",
-        "hxh":   "HUNTER×HUNTER",
+        "aot": "Attack on Titan",
+        "snk": "Attack on Titan",  // Shingeki no Kyojin
+        "jjk": "Jujutsu Kaisen",
+        "sao": "Sword Art Online",
+        "fma": "Fullmetal Alchemist",
+        "fmab": "Fullmetal Alchemist",
+        "mha": "My Hero Academia",
+        "bnha": "My Hero Academia",
+        "csm": "Chainsaw Man",
+        "kny": "Demon Slayer",  // Kimetsu no Yaiba
+        "nge": "Neon Genesis Evangelion",
+        "eva": "Neon Genesis Evangelion",
+        "fsn": "Fate/stay night",
+        "klk": "Kill la Kill",
+        "jjba": "JoJo's Bizarre Adventure",
+        "jojo": "JoJo's Bizarre Adventure",
+        "ngnl": "No Game No Life",
+        "mia": "Made in Abyss",
+        "hxh": "HUNTER×HUNTER",
         "hunterxhunter": "HUNTER×HUNTER",
-        "ve":    "Violet Evergarden",
-        "sxf":   "SPY×FAMILY",
+        "ve": "Violet Evergarden",
+        "sxf": "SPY×FAMILY",
         "spyxfamily": "SPY×FAMILY",
-        "ttgl":  "Gurren Lagann",
+        "ttgl": "Gurren Lagann",
         "madoka": "Puella Magi Madoka Magica",
-        "pmmm":  "Puella Magi Madoka Magica",
+        "pmmm": "Puella Magi Madoka Magica",
         "ghibli": "Ghibli",
         "rezero": "Re:ZERO",
         "konosuba": "KonoSuba",
@@ -209,7 +209,8 @@ enum ShowCatalog {
 
     /// `knownShows` cached in length-descending order so derivation can skip
     /// the sort on every call.
-    private static let sortedByLength: [String] = knownShows
+    private static let sortedByLength: [String] =
+        knownShows
         .sorted { $0.count > $1.count }
 
     /// Punctuation normalization. The bundled library mixes halfwidth and

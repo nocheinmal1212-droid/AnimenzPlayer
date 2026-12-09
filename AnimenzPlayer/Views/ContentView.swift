@@ -18,9 +18,9 @@ struct ContentView: View {
 
         var systemImage: String {
             switch self {
-            case .all:       return "music.note.list"
+            case .all: return "music.note.list"
             case .favorites: return "heart.fill"
-            case .recent:    return "clock.fill"
+            case .recent: return "clock.fill"
             }
         }
     }
@@ -32,9 +32,9 @@ struct ContentView: View {
     /// Base list of tracks per the current filter (before search ranking).
     private var baseTracks: [Track] {
         switch filter {
-        case .all:       return player.tracks
+        case .all: return player.tracks
         case .favorites: return player.favoriteTracks
-        case .recent:    return player.recentlyPlayedTracks
+        case .recent: return player.recentlyPlayedTracks
         }
     }
 
@@ -52,9 +52,9 @@ struct ContentView: View {
             return .search(query: trimmed, results: filteredTracks)
         }
         switch filter {
-        case .all:       return .all
+        case .all: return .all
         case .favorites: return .favorites
-        case .recent:    return .recent
+        case .recent: return .recent
         }
     }
 
@@ -214,9 +214,9 @@ struct ContentView: View {
     private var filterEmptyTitle: String {
         if !searchText.isEmpty { return "No results" }
         switch filter {
-        case .all:       return "No tracks match"
+        case .all: return "No tracks match"
         case .favorites: return "No favorites yet"
-        case .recent:    return "Nothing played yet"
+        case .recent: return "Nothing played yet"
         }
     }
 
@@ -225,18 +225,19 @@ struct ContentView: View {
             return "Try a different search term. Aliases like AOT, JJK, or SAO are supported."
         }
         switch filter {
-        case .all:       return "Try a different search term."
+        case .all: return "Try a different search term."
         case .favorites: return "Tap the heart on any track to add it to favorites."
-        case .recent:    return "Play a track and it'll show up here."
+        case .recent: return "Play a track and it'll show up here."
         }
     }
 }
 
 #Preview {
     ContentView()
-        .environmentObject(PlayerViewModel(
-            library: LibraryStore(autoload: false),
-            engine: AVPlayerEngine(),
-            persistence: PersistenceStore(fileURL: nil)
-        ))
+        .environmentObject(
+            PlayerViewModel(
+                library: LibraryStore(autoload: false),
+                engine: AVPlayerEngine(),
+                persistence: PersistenceStore(fileURL: nil)
+            ))
 }

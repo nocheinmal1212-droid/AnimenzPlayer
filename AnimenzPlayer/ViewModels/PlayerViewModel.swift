@@ -24,7 +24,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     var tracks: [Track] { library.tracks }
-    
+
     /// Playback progress carrier. Kept on a dedicated observable so 4 Hz
     /// engine ticks don't invalidate every view that observes `self`.
     /// See `PlaybackProgressModel` for rationale.
@@ -168,7 +168,7 @@ final class PlayerViewModel: ObservableObject {
     private func requestPlay() {
         shouldAutoplay = true
         if playbackTask != nil {
-            isPlaying = true // The load may finish, but only this intent can start it.
+            isPlaying = true  // The load may finish, but only this intent can start it.
         } else if currentTrack != nil {
             engine.play()
         } else if let first = queue.current ?? tracks.first {
@@ -191,7 +191,7 @@ final class PlayerViewModel: ObservableObject {
         // iOS Music and the original app's behavior.
         if progress > 3 {
             Task { await engine.seek(to: 0) }
-            progressModel.progress = 0              // was: progress = 0
+            progressModel.progress = 0  // was: progress = 0
             return
         }
         guard let track = queue.retreat() else { return }
@@ -200,7 +200,7 @@ final class PlayerViewModel: ObservableObject {
 
     func seek(to time: Double, source: String = "interface") {
         logContext("intent.seek", ["source": source, "target": String(time)])
-        progressModel.progress = time           // was: progress = time
+        progressModel.progress = time  // was: progress = time
         Task { await engine.seek(to: time) }
     }
 
@@ -301,7 +301,7 @@ final class PlayerViewModel: ObservableObject {
     private func bindEngine() {
         engine.onTimeChange = { [weak self] time in
             guard let self else { return }
-            self.progressModel.progress = time     // was: self.progress = time
+            self.progressModel.progress = time  // was: self.progress = time
             self.persistPositionIfDue(time)
         }
         engine.onDurationChange = { [weak self] dur in
@@ -347,11 +347,11 @@ final class PlayerViewModel: ObservableObject {
             guard let self else { return }
             self.logContext("intent.remote", ["command": String(describing: intent)])
             switch intent {
-            case .play:        self.requestPlay()
-            case .pause:       self.pausePlayback()
-            case .toggle:      self.togglePlayPause(source: "remote")
-            case .next:        self.next(source: "remote")
-            case .previous:    self.previous(source: "remote")
+            case .play: self.requestPlay()
+            case .pause: self.pausePlayback()
+            case .toggle: self.togglePlayPause(source: "remote")
+            case .next: self.next(source: "remote")
+            case .previous: self.previous(source: "remote")
             case .seek(let t): self.seek(to: t, source: "remote")
             }
         }
@@ -448,8 +448,7 @@ final class PlayerViewModel: ObservableObject {
     private func handleTrackFinished() {
         logContext("queue.track_finished")
         let wasEndOfTrackTimer: Bool
-        if case .endOfTrack = sleepTimer.mode { wasEndOfTrackTimer = true }
-        else { wasEndOfTrackTimer = false }
+        if case .endOfTrack = sleepTimer.mode { wasEndOfTrackTimer = true } else { wasEndOfTrackTimer = false }
 
         // Let the sleep timer fire first (synchronous onExpire → engine.pause).
         sleepTimer.handleTrackFinished()
@@ -465,8 +464,8 @@ final class PlayerViewModel: ObservableObject {
         case .stop:
             logContext("queue.stop_at_end")
             pausePlayback()
-            // Leave `currentTrack` where it is so the player bar persists
-            // with the "paused at the end" state.
+        // Leave `currentTrack` where it is so the player bar persists
+        // with the "paused at the end" state.
         case .play(let track):
             logContext("queue.autoplay", ["targetTrack": PlaybackDiagnostics.trackID(track.url)])
             startPlayback(track)
@@ -529,7 +528,8 @@ final class PlayerViewModel: ObservableObject {
         }
 
         guard let url = state.lastTrackURL,
-              let track = tracks.first(where: { $0.url == url }) else {
+            let track = tracks.first(where: { $0.url == url })
+        else {
             return
         }
 
@@ -543,7 +543,9 @@ final class PlayerViewModel: ObservableObject {
         playbackTask = Task { [weak self, engine] in
             defer { if self?.playbackRequest == revision { self?.playbackTask = nil } }
             let request = UUID().uuidString
-            self?.logContext("restore.started", ["request": request, "targetTrack": PlaybackDiagnostics.trackID(track.url), "position": String(position)])
+            self?.logContext(
+                "restore.started",
+                ["request": request, "targetTrack": PlaybackDiagnostics.trackID(track.url), "position": String(position)])
             do {
                 try await engine.load(url: track.url)
                 guard !Task.isCancelled, self?.playbackRequest == revision else { return }
@@ -569,10 +571,10 @@ final class PlayerViewModel: ObservableObject {
     /// their own snapshot; the other cases derive from current state.
     private func tracksForScope(_ scope: PlaybackScope) -> [Track] {
         switch scope {
-        case .all:                       return tracks
-        case .favorites:                 return favoriteTracks
-        case .recent:                    return recentlyPlayedTracks
-        case .search(_, let results):    return results
+        case .all: return tracks
+        case .favorites: return favoriteTracks
+        case .recent: return recentlyPlayedTracks
+        case .search(_, let results): return results
         }
     }
 
@@ -609,14 +611,16 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private func logContext(_ event: String, _ extra: [String: String] = [:]) {
-        PlaybackDiagnostics.record(event, [
-            "displayedTrack": PlaybackDiagnostics.trackID(currentTrack?.url),
-            "queueTrack": PlaybackDiagnostics.trackID(queue.current?.url),
-            "queuePosition": String(queue.position), "queueCount": String(queue.count),
-            "repeatMode": String(describing: repeatMode), "shuffled": String(isShuffled),
-            "reportedPlaying": String(isPlaying), "position": String(progress),
-            "sleepTimer": String(describing: sleepTimer.mode)
-        ].merging(extra) { _, new in new })
+        PlaybackDiagnostics.record(
+            event,
+            [
+                "displayedTrack": PlaybackDiagnostics.trackID(currentTrack?.url),
+                "queueTrack": PlaybackDiagnostics.trackID(queue.current?.url),
+                "queuePosition": String(queue.position), "queueCount": String(queue.count),
+                "repeatMode": String(describing: repeatMode), "shuffled": String(isShuffled),
+                "reportedPlaying": String(isPlaying), "position": String(progress),
+                "sleepTimer": String(describing: sleepTimer.mode),
+            ].merging(extra) { _, new in new })
     }
 
     #if os(macOS)
@@ -633,7 +637,7 @@ final class PlayerViewModel: ObservableObject {
         playbackRequest &+= 1
         let revision = playbackRequest
         playbackTask?.cancel()
-        engine.pause() // Cancel recovery before the replacement load starts.
+        engine.pause()  // Cancel recovery before the replacement load starts.
         shouldAutoplay = true
         isPlaying = true
         playbackTask = Task { [weak self] in

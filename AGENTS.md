@@ -108,7 +108,7 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Source layout | `AnimenzPlayer/{App,Models,Services,ViewModels,Views}`, tests in `AnimenzPlayerTests/`. |
 | Test (macOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=macOS' test` |
 | Test (iOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test`. Choose an available iOS 26.2 or newer destination if needed, as described in [Contributing](CONTRIBUTING.md#running-tests). |
-| Format and lint | To be recorded by roadmap goal F3. |
+| Format and lint | Use `./scripts/swift-style.sh format` to format and `./scripts/swift-style.sh check` to verify with Xcode's bundled formatter. |
 | Product | A personal player for two parallel collections: Music and Lectures. Content is downloaded from YouTube in the Mac app (roadmap Phase 2). The app is being renamed (roadmap goal C5); until then it is "Animenz Player". |
 | Library today | Music only, local, in `AnimenzPlayer/Music/` (ignored by Git), bundled at build time, scanned flat. Tests do not need it. Roadmap goal C1 replaces this with a runtime library. |
 | Downloader | To be recorded by roadmap goal C3: how it is supplied, how it is updated, and how it fits the sandbox. |

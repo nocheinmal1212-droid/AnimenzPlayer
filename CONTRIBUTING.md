@@ -34,6 +34,16 @@ Coverage includes queue and repeat semantics, coordinator intents, search and sh
 
 Run the relevant existing suites for behavior changes and the complete suite for shared playback/state changes. Update assertions when intended behavior changes, and add regression coverage for substantive bug fixes. Prose-only edits need link and factual checks; resource or scheme changes also need a build and resource inspection.
 
+## Swift style
+
+Run `./scripts/swift-style.sh format` to format and lint the app and test sources. Run `./scripts/swift-style.sh check` to check without editing. Both commands use the formatter bundled with the selected Xcode.
+
+The project uses four-space indentation and a 140-column wrap target. The linter checks for lower camel case in value names, capitalized type names, and statements separated by line breaks.
+
+## Pull request checks
+
+The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the iOS 26.5 simulator. The result appears under **Checks** on the pull request.
+
 ## Manual checks
 
 SwiftUI layout and system integration need runtime checks when affected:

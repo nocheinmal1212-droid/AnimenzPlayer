@@ -22,9 +22,9 @@ enum NowPlayingIntent: Equatable {
 /// Intents emitted by `AVAudioSession` interruptions on iOS. On macOS
 /// these never fire; the type still exists for a unified API.
 enum InterruptionIntent: Equatable {
-    case began       // lost audio — pause immediately
-    case endedResume // got it back and system says "resume"
-    case endedHold   // got it back but system does not want us to resume
+    case began  // lost audio — pause immediately
+    case endedResume  // got it back and system says "resume"
+    case endedHold  // got it back but system does not want us to resume
 }
 
 /// Wraps `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, and (on iOS)
@@ -116,20 +116,25 @@ final class NowPlayingController {
         // glucode.com post the search returned) both recommend this for
         // toggle-style UIs — it prevents the system from showing two
         // separate play and pause buttons.
-        add(commands.togglePlayPauseCommand)  { [weak self] _ in
-            self?.onCommand?(.toggle); return .success
+        add(commands.togglePlayPauseCommand) { [weak self] _ in
+            self?.onCommand?(.toggle)
+            return .success
         }
-        add(commands.playCommand)  { [weak self] _ in
-            self?.onCommand?(.play); return .success
+        add(commands.playCommand) { [weak self] _ in
+            self?.onCommand?(.play)
+            return .success
         }
         add(commands.pauseCommand) { [weak self] _ in
-            self?.onCommand?(.pause); return .success
+            self?.onCommand?(.pause)
+            return .success
         }
         add(commands.nextTrackCommand) { [weak self] _ in
-            self?.onCommand?(.next); return .success
+            self?.onCommand?(.next)
+            return .success
         }
         add(commands.previousTrackCommand) { [weak self] _ in
-            self?.onCommand?(.previous); return .success
+            self?.onCommand?(.previous)
+            return .success
         }
 
         // Enabling this adds the scrubber to Lock Screen / Control Center.
@@ -167,8 +172,9 @@ final class NowPlayingController {
 
     private func handleInterruption(_ note: Notification) {
         guard let info = note.userInfo,
-              let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
-              let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else {
+            let typeRaw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+            let type = AVAudioSession.InterruptionType(rawValue: typeRaw)
+        else {
             return
         }
 

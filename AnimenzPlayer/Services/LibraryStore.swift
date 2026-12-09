@@ -10,7 +10,7 @@ final class LibraryStore: ObservableObject {
 
     private let fileManager: FileManager
     private let audioExtensions: Set<String> = [
-        "m4a", "mp3", "aac", "wav", "flac", "aiff", "caf"
+        "m4a", "mp3", "aac", "wav", "flac", "aiff", "caf",
     ]
 
     init(autoload: Bool = true, fileManager: FileManager = .default) {
@@ -35,23 +35,26 @@ final class LibraryStore: ObservableObject {
 
         // Preferred: a folder reference called "Music" inside the bundle.
         if let musicURL = Bundle.main.url(forResource: "Music", withExtension: nil),
-           let urls = try? fileManager.contentsOfDirectory(
-            at: musicURL,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-           ) {
+            let urls = try? fileManager.contentsOfDirectory(
+                at: musicURL,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )
+        {
             audioURLs = urls
         } else if let resourceURL = Bundle.main.resourceURL,
-                  let urls = try? fileManager.contentsOfDirectory(
-                    at: resourceURL,
-                    includingPropertiesForKeys: nil,
-                    options: [.skipsHiddenFiles]
-                  ) {
+            let urls = try? fileManager.contentsOfDirectory(
+                at: resourceURL,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )
+        {
             // Fallback: flat bundle resources.
             audioURLs = urls
         }
 
-        return audioURLs
+        return
+            audioURLs
             .filter { audioExtensions.contains($0.pathExtension.lowercased()) }
             .map(Track.init)
             .sorted { $0.index < $1.index }

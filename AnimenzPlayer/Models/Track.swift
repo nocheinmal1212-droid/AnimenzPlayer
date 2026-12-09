@@ -15,7 +15,8 @@ struct Track: Identifiable, Hashable {
 
         // yt-dlp appends a " [videoid]" suffix — strip it for display
         if let bracket = filename.range(of: " [", options: .backwards),
-           filename.hasSuffix("]") {
+            filename.hasSuffix("]")
+        {
             filename = String(filename[..<bracket.lowerBound])
         }
 
@@ -23,10 +24,11 @@ struct Track: Identifiable, Hashable {
         var parsedIndex = Int.max
         var parsedTitle = filename
         if let dashRange = filename.range(of: " - "),
-           let idx = Int(
+            let idx = Int(
                 filename[..<dashRange.lowerBound]
                     .trimmingCharacters(in: .whitespaces)
-           ) {
+            )
+        {
             parsedIndex = idx
             parsedTitle = String(filename[dashRange.upperBound...])
         }

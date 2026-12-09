@@ -9,8 +9,8 @@ import Combine
 @MainActor
 final class SleepTimer: ObservableObject {
     enum Mode: Equatable {
-        case duration(TimeInterval)   // fires after `duration`
-        case endOfTrack               // fires on the next track-finished event
+        case duration(TimeInterval)  // fires after `duration`
+        case endOfTrack  // fires on the next track-finished event
     }
 
     @Published private(set) var mode: Mode?

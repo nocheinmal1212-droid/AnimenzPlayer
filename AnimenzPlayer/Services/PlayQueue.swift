@@ -47,7 +47,8 @@ struct PlayQueue: Equatable {
     @discardableResult
     mutating func jump(to track: Track) -> Track? {
         guard let trackIdx = tracks.firstIndex(of: track),
-              let newPos = orderedIndices.firstIndex(of: trackIdx) else {
+            let newPos = orderedIndices.firstIndex(of: trackIdx)
+        else {
             return nil
         }
         position = newPos
@@ -112,8 +113,9 @@ struct PlayQueue: Equatable {
         let base = Array(tracks.indices)
         orderedIndices = isShuffled ? base.shuffled() : base
         if let track,
-           let trackIdx = tracks.firstIndex(of: track),
-           let newPos = orderedIndices.firstIndex(of: trackIdx) {
+            let trackIdx = tracks.firstIndex(of: track),
+            let newPos = orderedIndices.firstIndex(of: trackIdx)
+        {
             position = newPos
         } else {
             position = 0

@@ -22,10 +22,12 @@ final class PlaybackRecovery {
 
     var preventsIdleSleep: Bool { wantsPlayback && !isSleeping && (!isRecovering || isAttempting) }
 
-    init(delays: [Double] = [1, 2, 4], timeout: Double = 8,
-         wait: @escaping (Double) async throws -> Void = { seconds in
-             try await Task.sleep(for: .seconds(seconds))
-         }) {
+    init(
+        delays: [Double] = [1, 2, 4], timeout: Double = 8,
+        wait: @escaping (Double) async throws -> Void = { seconds in
+            try await Task.sleep(for: .seconds(seconds))
+        }
+    ) {
         self.delays = delays
         self.timeout = timeout
         self.wait = wait
@@ -104,8 +106,11 @@ final class PlaybackRecovery {
             wantsPlayback = false
             isRecovering = false
             onChange?()
-            let error = lastError ?? NSError(domain: "PlaybackRecovery", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Playback did not resume after three attempts. Press Play to retry."])
+            let error =
+                lastError
+                ?? NSError(
+                    domain: "PlaybackRecovery", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Playback did not resume after three attempts. Press Play to retry."])
             PlaybackDiagnostics.record("recovery.exhausted", ["attempts": String(attempts)])
             onExhausted?(error)
             return
@@ -148,17 +153,20 @@ final class PlaybackActivity {
     private let begin: () -> NSObjectProtocol
     private let end: (NSObjectProtocol) -> Void
 
-    init(begin: @escaping () -> NSObjectProtocol = {
-        #if os(macOS)
-        return ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled], reason: "Playing music")
-        #else
-        return NSObject()
-        #endif
-    }, end: @escaping (NSObjectProtocol) -> Void = { token in
-        #if os(macOS)
-        ProcessInfo.processInfo.endActivity(token)
-        #endif
-    }) {
+    init(
+        begin: @escaping () -> NSObjectProtocol = {
+            #if os(macOS)
+            return ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled], reason: "Playing music")
+            #else
+            return NSObject()
+            #endif
+        },
+        end: @escaping (NSObjectProtocol) -> Void = { token in
+            #if os(macOS)
+            ProcessInfo.processInfo.endActivity(token)
+            #endif
+        }
+    ) {
         self.begin = begin
         self.end = end
     }

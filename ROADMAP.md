@@ -169,7 +169,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - The Maintainer can see when the current iPhone install will expire before it does.
   - Until C1 lands, the routine also covers today's bundled music.
 - **Depends on:** F1 for the release routine, F5 for preservation checks on the Maintainer's devices.
-- **Lead:** Tech Lead · **Status:** In progress ([release routine](docs/releasing.md) drafted, device confirmation and release display guidance pending)
+- **Lead:** Tech Lead · **Status:** In progress ([release routine](docs/releasing.md), signed packaging verified on both platforms with synthetic audio, device confirmation and release display guidance pending)
 
 ### F8 The compiler checks concurrency safety
 

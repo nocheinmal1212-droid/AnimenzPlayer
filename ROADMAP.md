@@ -118,7 +118,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Why:** Agents need a reliable verdict that does not depend on someone remembering to run something.
 - **Done when:** A deliberately broken build or failing test on a branch shows up as a failure before merge, and a clean change shows up as passing. If hosted automation proves impractical, an equivalent local gate is documented and enforced, and the change log records why.
 - **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** In progress (workflow prepared locally, hosted pass and failure still to verify)
+- **Lead:** Tech Lead · **Status:** Done (the [clean hosted run](https://github.com/nocheinmal1212-droid/AnimenzPlayer/actions/runs/48205383649) passed on macOS and iOS 26.2, and the [intentional test failure](https://github.com/nocheinmal1212-droid/AnimenzPlayer/pull/4) appeared on its PR)
 
 ### F3 Code style is enforced by tools, not by review
 
@@ -126,7 +126,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Why:** Review attention should go to behavior and design, not whitespace. Consistent code also helps subagents match local conventions.
 - **Done when:** One documented command formats and checks the whole project. The existing code passes. F2 runs the check.
 - **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** In progress (style check passes locally and is wired into the F2 workflow)
+- **Lead:** Tech Lead · **Status:** Done (the documented style check passed both locally and in the hosted Verify workflow)
 
 ### F4 Each responsibility has one clear home
 

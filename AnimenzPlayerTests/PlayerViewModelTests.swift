@@ -194,7 +194,9 @@ final class PlayerViewModelTests: XCTestCase {
 
     // MARK: - Library listening state
 
-    func testFavoritesNotifyObserversAndPersist() {
+    // Async XCTest entry points avoid the MainActor deallocation crash on iOS 26.2.
+    // https://github.com/swiftlang/swift/issues/87316
+    func testFavoritesNotifyObserversAndPersist() async {
         let (vm, _, _, persistence) = makeViewModel()
         let track = vm.tracks[1]
         var changes = 0
@@ -212,7 +214,7 @@ final class PlayerViewModelTests: XCTestCase {
         XCTAssertTrue(persistence.state.favorites.isEmpty)
     }
 
-    func testRecentPlayMovesAnExistingTrackToFrontAndKeepsTheLimit() {
+    func testRecentPlayMovesAnExistingTrackToFrontAndKeepsTheLimit() async {
         let tracks = TestTrack.library(count: 52)
         let persistence = PersistenceStore(fileURL: nil)
         let listeningState = LibraryListeningState(persistence: persistence)

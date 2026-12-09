@@ -9,8 +9,8 @@ import Combine
 @MainActor
 final class SleepTimer: ObservableObject {
     enum Mode: Equatable {
-        case duration(TimeInterval)   // fires after `duration`
-        case endOfTrack               // fires on the next track-finished event
+        case duration(TimeInterval)  // fires after `duration`
+        case endOfTrack  // fires on the next track-finished event
     }
 
     @Published private(set) var mode: Mode?
@@ -21,6 +21,10 @@ final class SleepTimer: ObservableObject {
 
     private var timer: Timer?
     private var deadline: Date?
+
+    // The iOS 26.2 Swift runtime can crash in the implicit MainActor deinitializer.
+    // https://github.com/swiftlang/swift/issues/87316
+    nonisolated deinit {}
 
     // MARK: - Control
 

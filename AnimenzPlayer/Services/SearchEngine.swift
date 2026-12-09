@@ -46,7 +46,8 @@ enum SearchEngine {
             return s > 0 ? (track, s) : nil
         }
 
-        return scored
+        return
+            scored
             .sorted { lhs, rhs in
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
                 return lhs.track.index < rhs.track.index
@@ -69,8 +70,9 @@ enum SearchEngine {
 
         // 100 — alias match against the track's canonical show.
         if let alias = canonicalFromAlias,
-           let derivedShow,
-           alias.caseInsensitiveCompare(derivedShow) == .orderedSame {
+            let derivedShow,
+            alias.caseInsensitiveCompare(derivedShow) == .orderedSame
+        {
             return 100
         }
 

@@ -22,10 +22,12 @@ From a fresh clone, run both suites from the repository root:
 
 ```sh
 xcodebuild -project AnimenzPlayer.xcodeproj \
-  -scheme AnimenzPlayer -destination 'platform=macOS' test
+  -scheme AnimenzPlayer -destination 'platform=macOS' \
+  DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
 
 xcodebuild -project AnimenzPlayer.xcodeproj \
-  -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test
+  -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+  DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
 ```
 
 Use full Xcode as the active developer directory. If your system selects Command Line Tools, set `DEVELOPER_DIR` to your Xcode app's `Contents/Developer` directory for the command. Install an iOS 26.2 or newer simulator runtime and use `xcrun simctl list devices available` to pick an installed iPhone model and OS if the example destination is unavailable. My Mac and iOS Simulator use local signing. Physical-device builds require your own signing configuration.
@@ -33,6 +35,16 @@ Use full Xcode as the active developer directory. If your system selects Command
 Coverage includes queue and repeat semantics, coordinator intents, search and show derivation, scope behavior, sleep timers, recovery and cancellation, diagnostics retention/export, and player-state instrumentation. Most coordinator tests use `MockPlaybackEngine`; engine and instrumentation tests also exercise AVPlayer. Titles used by search fixtures are written directly into the test code and are drawn from [`music_list.txt`](AnimenzPlayer/music_list.txt). Tests do not require your personal music library.
 
 Run the relevant existing suites for behavior changes and the complete suite for shared playback/state changes. Update assertions when intended behavior changes, and add regression coverage for substantive bug fixes. Prose-only edits need link and factual checks; resource or scheme changes also need a build and resource inspection.
+
+## Swift style
+
+Run `./scripts/swift-style.sh format` to format and lint the app and test sources. Run `./scripts/swift-style.sh check` to check without editing. Both commands use the formatter bundled with the selected Xcode.
+
+The project uses four-space indentation and a 140-column wrap target. The linter checks for lower camel case in value names, capitalized type names, and statements separated by line breaks.
+
+## Pull request checks
+
+The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the minimum supported iOS 26.2 simulator. The commands above use ad hoc signing for the test builds, so the runner needs no Personal Team certificate. The result appears under **Checks** on the pull request.
 
 ## Manual checks
 

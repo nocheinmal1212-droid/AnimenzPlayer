@@ -71,12 +71,14 @@ final class PersistenceStore: ObservableObject {
     /// `FileManager` and `Bundle`, neither of which is actor-isolated.
     nonisolated static func defaultFileURL() -> URL? {
         let fm = FileManager.default
-        guard let base = try? fm.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        ) else { return nil }
+        guard
+            let base = try? fm.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+        else { return nil }
 
         let bundleID = Bundle.main.bundleIdentifier ?? "AnimenzPlayer"
         let dir = base.appendingPathComponent(bundleID, isDirectory: true)

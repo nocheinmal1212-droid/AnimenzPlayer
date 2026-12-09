@@ -34,7 +34,7 @@ final class PlayerStateDiagnostics {
             },
             player.observe(\.reasonForWaitingToPlay, options: [.new]) { observed, _ in
                 logger?.record("player.waiting_reason", fields: ["reason": observed.reasonForWaitingToPlay?.rawValue ?? "none"])
-            }
+            },
         ]
         let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.sample() }
@@ -91,14 +91,14 @@ final class PlayerStateDiagnostics {
             },
             item.observe(\.isPlaybackBufferEmpty, options: [.new]) { _, change in
                 logger?.record("item.buffer_empty", fields: context.merging(["value": String(change.newValue ?? false)]) { _, new in new })
-            }
+            },
         ]
         let notifications: [(Notification.Name, String)] = [
             (.AVPlayerItemDidPlayToEndTime, "item.finished"),
             (.AVPlayerItemFailedToPlayToEndTime, "item.failed_to_finish"),
             (.AVPlayerItemPlaybackStalled, "item.stalled"),
             (.AVPlayerItemTimeJumped, "item.time_jumped"),
-            (.AVPlayerItemNewErrorLogEntry, "item.error_log")
+            (.AVPlayerItemNewErrorLogEntry, "item.error_log"),
         ]
         for (name, event) in notifications {
             let token = NotificationCenter.default.addObserver(forName: name, object: item, queue: .main) { [weak self] note in
@@ -140,13 +140,17 @@ final class PlayerStateDiagnostics {
     }
 
     private func sample() {
-        guard requestedPlaying else { lastSample = nil; return }
+        guard requestedPlaying else {
+            lastSample = nil
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let time = player.currentTime().seconds
         // A long sampling gap can mean sleep or a busy main thread, not a stall.
         if let last = lastSample, last.item == itemID, pendingSeeks == 0,
-           time.isFinite, abs(time - last.time) < 0.05, now - last.uptime < 45,
-           Date().timeIntervalSince(last.wallTime) - (now - last.uptime) < 2 {
+            time.isFinite, abs(time - last.time) < 0.05, now - last.uptime < 45,
+            Date().timeIntervalSince(last.wallTime) - (now - last.uptime) < 2
+        {
             snapshot("health.no_progress")
         } else {
             snapshot("health.sample")

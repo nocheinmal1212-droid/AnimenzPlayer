@@ -18,13 +18,13 @@ import UIKit
 /// Cache entries are keyed by (url, size), so the full-resolution player-bar
 /// image and the thumbnail for the same track are cached independently.
 enum ArtworkSize {
-    case thumbnail   // list rows (≈44pt × 3x scale)
-    case full        // player bar and ambient artwork
+    case thumbnail  // list rows (≈44pt × 3x scale)
+    case full  // player bar and ambient artwork
 
     var maxPixelDimension: Int {
         switch self {
         case .thumbnail: return 160
-        case .full:      return 600
+        case .full: return 600
         }
     }
 }
@@ -51,10 +51,12 @@ enum ArtworkCache {
         if let cached = cache.object(forKey: key) {
             return cached.image
         }
-        guard let image = await ArtworkLoader.load(
-            for: track,
-            maxPixelDimension: size.maxPixelDimension
-        ) else {
+        guard
+            let image = await ArtworkLoader.load(
+                for: track,
+                maxPixelDimension: size.maxPixelDimension
+            )
+        else {
             return nil
         }
         let cost = estimatedBytes(for: image)
@@ -94,7 +96,8 @@ enum ArtworkLoader {
     /// time rather than decoded full-res and scaled down.
     static func load(for track: Track, maxPixelDimension: Int) async -> PlatformImage? {
         if let url = track.artworkURL,
-           let image = downsample(url: url, maxPixelDimension: maxPixelDimension) {
+            let image = downsample(url: url, maxPixelDimension: maxPixelDimension)
+        {
             return image
         }
 
@@ -104,7 +107,8 @@ enum ArtworkLoader {
         }
         for item in metadata where item.commonKey == .commonKeyArtwork {
             if let data = try? await item.load(.dataValue),
-               let image = downsample(data: data, maxPixelDimension: maxPixelDimension) {
+                let image = downsample(data: data, maxPixelDimension: maxPixelDimension)
+            {
                 return image
             }
         }
@@ -134,7 +138,7 @@ enum ArtworkLoader {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelDimension
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelDimension,
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary) else {
             return nil

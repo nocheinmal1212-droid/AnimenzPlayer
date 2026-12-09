@@ -20,7 +20,7 @@ final class MacPlaybackDiagnostics: ObservableObject {
         let appEvents: [(Notification.Name, String)] = [
             (NSApplication.didBecomeActiveNotification, "app.active"),
             (NSApplication.didResignActiveNotification, "app.inactive"),
-            (NSApplication.willTerminateNotification, "session.end")
+            (NSApplication.willTerminateNotification, "session.end"),
         ]
         for (name, event) in appEvents { observe(.default, name, event) }
         let workspaceEvents: [(Notification.Name, String)] = [
@@ -29,7 +29,7 @@ final class MacPlaybackDiagnostics: ObservableObject {
             (NSWorkspace.screensDidSleepNotification, "screens.sleep"),
             (NSWorkspace.screensDidWakeNotification, "screens.wake"),
             (NSWorkspace.sessionDidResignActiveNotification, "system.session_inactive"),
-            (NSWorkspace.sessionDidBecomeActiveNotification, "system.session_active")
+            (NSWorkspace.sessionDidBecomeActiveNotification, "system.session_active"),
         ]
         for (name, event) in workspaceEvents { observe(NSWorkspace.shared.notificationCenter, name, event) }
         var address = Self.outputAddress
@@ -52,9 +52,10 @@ final class MacPlaybackDiagnostics: ObservableObject {
 
     // This singleton lives until process exit; listeners are registered once.
     nonisolated private static var outputAddress: AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                   mScope: kAudioObjectPropertyScopeGlobal,
-                                   mElement: kAudioObjectPropertyElementMain)
+        AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
     }
 
     nonisolated static func outputFields() -> [String: String] {
@@ -115,8 +116,10 @@ final class MacPlaybackDiagnostics: ObservableObject {
     nonisolated private static func save(_ data: Data, to url: URL) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .utility).async {
-                do { try data.write(to: url, options: .atomic); continuation.resume() }
-                catch { continuation.resume(throwing: error) }
+                do {
+                    try data.write(to: url, options: .atomic)
+                    continuation.resume()
+                } catch { continuation.resume(throwing: error) }
             }
         }
     }

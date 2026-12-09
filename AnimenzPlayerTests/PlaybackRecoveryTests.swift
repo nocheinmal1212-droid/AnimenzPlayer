@@ -9,7 +9,11 @@ final class RecoveryTestClock {
         await withCheckedContinuation { pending.append((seconds, $0)) }
     }
     func advance() { pending.removeFirst().1.resume() }
-    func finish() { let saved = pending; pending.removeAll(); saved.forEach { $0.1.resume() } }
+    func finish() {
+        let saved = pending
+        pending.removeAll()
+        saved.forEach { $0.1.resume() }
+    }
 }
 
 @MainActor
@@ -29,10 +33,10 @@ final class PlaybackRecoveryTests: XCTestCase {
         for _ in 0..<3 {
             await drain()
             XCTAssertFalse(recovery.preventsIdleSleep)
-            clock.advance() // backoff
+            clock.advance()  // backoff
             await drain()
             XCTAssertTrue(recovery.preventsIdleSleep)
-            clock.advance() // timeout
+            clock.advance()  // timeout
         }
         await drain()
         XCTAssertEqual(retries, 3)
@@ -51,7 +55,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         recovery.failed(error)
         await drain()
         recovery.pause()
-        clock.advance() // deliberately non-cooperative cancellation in fake clock
+        clock.advance()  // deliberately non-cooperative cancellation in fake clock
         await drain()
         XCTAssertEqual(retries, 0)
         XCTAssertFalse(recovery.wantsPlayback)
@@ -91,7 +95,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         XCTAssertEqual(tickets.count, 1)
         XCTAssertTrue(recovery.isCurrentAttempt(tickets[0]))
         recovery.madeProgress()
-        clock.advance() // old timeout cannot trigger more playback
+        clock.advance()  // old timeout cannot trigger more playback
         await drain()
         XCTAssertFalse(recovery.isRecovering)
         XCTAssertTrue(recovery.preventsIdleSleep)
@@ -139,7 +143,11 @@ final class PlaybackRecoveryTests: XCTestCase {
     func testPowerAssertionIsBalancedAndIdempotent() {
         var begins = 0
         var ends = 0
-        var activity: PlaybackActivity? = PlaybackActivity(begin: { begins += 1; return NSObject() }, end: { _ in ends += 1 })
+        var activity: PlaybackActivity? = PlaybackActivity(
+            begin: {
+                begins += 1
+                return NSObject()
+            }, end: { _ in ends += 1 })
         activity?.setActive(true)
         activity?.setActive(true)
         XCTAssertEqual(begins, 1)

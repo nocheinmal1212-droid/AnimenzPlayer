@@ -74,8 +74,10 @@ final class AVPlayerEngine: PlaybackEngine {
     private var workspaceTokens: [NSObjectProtocol] = []
     #endif
 
-    init(player: AVPlayer = AVPlayer(), recovery: PlaybackRecovery? = nil,
-         activity: PlaybackActivity? = nil, workspaceCenter: NotificationCenter? = nil) {
+    init(
+        player: AVPlayer = AVPlayer(), recovery: PlaybackRecovery? = nil,
+        activity: PlaybackActivity? = nil, workspaceCenter: NotificationCenter? = nil
+    ) {
         self.player = player
         self.recovery = recovery ?? PlaybackRecovery()
         self.activity = activity ?? PlaybackActivity()
@@ -101,13 +103,13 @@ final class AVPlayerEngine: PlaybackEngine {
                     // saved position if sleep interrupts that recovery attempt.
                     if !self.recovery.isRecovering { self.recoveryPosition = self.currentTime }
                     self.recovery.willSleep()
-                    self.player.pause() // Preserve intent, but do not play during dark wakes.
+                    self.player.pause()  // Preserve intent, but do not play during dark wakes.
                     self.diagnostics?.snapshot("recovery.sleep_suspended")
                 }
             },
             self.workspaceCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.recovery.didWake() }
-            }
+            },
         ]
         #endif
         configureAudioSession()
@@ -128,7 +130,7 @@ final class AVPlayerEngine: PlaybackEngine {
         loadGeneration &+= 1
         let generation = loadGeneration
         #if os(macOS)
-        recovery.pause() // Invalidate every retry for the previous track.
+        recovery.pause()  // Invalidate every retry for the previous track.
         #endif
         player.pause()
         let context = ["generation": String(generation), "track": PlaybackDiagnostics.trackID(url)]
@@ -168,7 +170,8 @@ final class AVPlayerEngine: PlaybackEngine {
         diagnostics?.installed(item, generation: generation)
         #endif
         itemTokens = [
-            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self, weak item] _ in
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) {
+                [weak self, weak item] _ in
                 MainActor.assumeIsolated {
                     guard let self, let item, self.player.currentItem === item else { return }
                     #if os(macOS)
@@ -178,14 +181,16 @@ final class AVPlayerEngine: PlaybackEngine {
                     self.onFinish?()
                 }
             },
-            NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self, weak item] note in
-                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) {
+                [weak self, weak item] note in
+                let error =
+                    note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
                     ?? NSError(domain: "AVPlayerEngine", code: -1)
                 MainActor.assumeIsolated {
                     guard let self, let item, self.player.currentItem === item else { return }
                     self.handleFailure(error)
                 }
-            }
+            },
         ]
         itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self, weak item] observed, _ in
             guard observed.status == .failed else { return }
@@ -264,8 +269,9 @@ final class AVPlayerEngine: PlaybackEngine {
         if recovery.wantsPlayback {
             player.pause()
             recovery.failed(error)
+        } else {
+            onError?(.playbackFailed(error: error))
         }
-        else { onError?(.playbackFailed(error: error)) }
         #else
         onError?(.playbackFailed(error: error))
         #endif
@@ -288,10 +294,12 @@ final class AVPlayerEngine: PlaybackEngine {
         diagnostics?.setRequestedPlaying(recovery.wantsPlayback)
         let candidate = player
         let generation = loadGeneration
-        candidate.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak candidate] finished in
+        candidate.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
+            [weak self, weak candidate] finished in
             Self.dispatchMain { [weak self, weak candidate] in
                 guard let self, let candidate, candidate === self.player,
-                      generation == self.loadGeneration, self.recovery.isCurrentAttempt(ticket) else { return }
+                    generation == self.loadGeneration, self.recovery.isCurrentAttempt(ticket)
+                else { return }
                 guard finished else {
                     self.recovery.failed(NSError(domain: "PlaybackRecovery", code: 2))
                     return
@@ -306,7 +314,10 @@ final class AVPlayerEngine: PlaybackEngine {
 
     private func replacePlayer() {
         detachItem()
-        if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
         playerObservations.forEach { $0.invalidate() }
         playerObservations.removeAll()
         #if os(macOS)
@@ -326,14 +337,16 @@ final class AVPlayerEngine: PlaybackEngine {
         diagnostics = PlayerStateDiagnostics(player: player)
         #endif
         let observedPlayer = player
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self, weak observedPlayer] _ in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) {
+            [weak self, weak observedPlayer] _ in
             MainActor.assumeIsolated {
                 guard let self, let observedPlayer, observedPlayer === self.player else { return }
                 let seconds = observedPlayer.currentTime().seconds
                 self.onTimeChange?(seconds.isFinite ? seconds : 0)
                 #if os(macOS)
                 if seconds.isFinite, observedPlayer.timeControlStatus == .playing,
-                   seconds > self.attemptStartPosition + 0.5 {
+                    seconds > self.attemptStartPosition + 0.5
+                {
                     self.recovery.madeProgress()
                 }
                 #endif
@@ -353,13 +366,12 @@ final class AVPlayerEngine: PlaybackEngine {
                     guard let self, let observedPlayer, observedPlayer === self.player else { return }
                     self.handleFailure(error)
                 }
-            }
+            },
         ]
     }
 
     nonisolated private static func dispatchMain(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread { MainActor.assumeIsolated { work() } }
-        else { DispatchQueue.main.async { work() } }
+        if Thread.isMainThread { MainActor.assumeIsolated { work() } } else { DispatchQueue.main.async { work() } }
     }
 
     private func configureAudioSession() {

@@ -14,10 +14,10 @@ struct SleepTimerSheet: View {
     }
 
     private let presets: [Preset] = [
-        .init(label: "5 minutes",          mode: .duration(5 * 60)),
-        .init(label: "15 minutes",         mode: .duration(15 * 60)),
-        .init(label: "30 minutes",         mode: .duration(30 * 60)),
-        .init(label: "1 hour",             mode: .duration(60 * 60)),
+        .init(label: "5 minutes", mode: .duration(5 * 60)),
+        .init(label: "15 minutes", mode: .duration(15 * 60)),
+        .init(label: "30 minutes", mode: .duration(30 * 60)),
+        .init(label: "1 hour", mode: .duration(60 * 60)),
         .init(label: "Until end of track", mode: .endOfTrack),
     ]
 
@@ -83,9 +83,10 @@ struct SleepTimerSheet: View {
 
 #Preview {
     SleepTimerSheet()
-        .environmentObject(PlayerViewModel(
-            library: LibraryStore(autoload: false),
-            engine: AVPlayerEngine(),
-            persistence: PersistenceStore(fileURL: nil)
-        ))
+        .environmentObject(
+            PlayerViewModel(
+                library: LibraryStore(autoload: false),
+                engine: AVPlayerEngine(),
+                persistence: PersistenceStore(fileURL: nil)
+            ))
 }

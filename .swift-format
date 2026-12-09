@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  "indentConditionalCompilationBlocks": false,
+  "lineLength": 140,
+  "rules": {
+    "AlwaysUseLowerCamelCase": true,
+    "DoNotUseSemicolons": true,
+    "TypeNamesShouldBeCapitalized": true
+  }
+}

@@ -30,9 +30,9 @@ enum PlaybackScope: Equatable, Hashable {
     /// Label shown in the scope indicator chip.
     var displayName: String {
         switch self {
-        case .all:                  return "All Tracks"
-        case .favorites:            return "Favorites"
-        case .recent:               return "Recently Played"
+        case .all: return "All Tracks"
+        case .favorites: return "Favorites"
+        case .recent: return "Recently Played"
         case .search(let query, _): return "\"\(query)\""
         }
     }

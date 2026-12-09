@@ -26,7 +26,7 @@ enum RepeatMode: String, Codable, CaseIterable, Identifiable {
     var systemImageName: String {
         switch self {
         case .off, .all: return "repeat"
-        case .one:       return "repeat.1"
+        case .one: return "repeat.1"
         }
     }
 

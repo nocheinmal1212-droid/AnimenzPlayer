@@ -210,7 +210,8 @@ final class PlayerViewModelTests: XCTestCase {
         await drainMainActor()
 
         XCTAssertNotNil(vm.currentError)
-        if case .loadFailed = vm.currentError {} else {
+        if case .loadFailed = vm.currentError {
+        } else {
             XCTFail("expected .loadFailed, got \(String(describing: vm.currentError))")
         }
     }
@@ -296,10 +297,12 @@ final class PlayerViewModelTests: XCTestCase {
         engine.simulateFinish()
         await drainMainActor()
 
-        XCTAssertEqual(vm.currentTrack, subset.last,
-                       "repeat-off at end of scope should not change track")
-        XCTAssertGreaterThan(engine.pauseCallCount, before,
-                             "repeat-off at end of scope should pause")
+        XCTAssertEqual(
+            vm.currentTrack, subset.last,
+            "repeat-off at end of scope should not change track")
+        XCTAssertGreaterThan(
+            engine.pauseCallCount, before,
+            "repeat-off at end of scope should pause")
     }
 
     func testClearScopeResetsToAllAndPreservesCurrentTrack() async {
@@ -319,8 +322,9 @@ final class PlayerViewModelTests: XCTestCase {
         // After clearing, next() should traverse the full library, not the subset.
         vm.next()
         await drainMainActor()
-        XCTAssertEqual(vm.currentTrack, tracks[2],
-                       "after clearScope, next() advances within the full library")
+        XCTAssertEqual(
+            vm.currentTrack, tracks[2],
+            "after clearScope, next() advances within the full library")
     }
 
     func testPlayWithTrackNotInScopeSurfacesError() async {

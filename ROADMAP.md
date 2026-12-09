@@ -110,7 +110,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - Everything needed to build is versioned or generated, and anything personal stays out of the repository. That boundary (music, downloaded audio, private artwork) is written down in `AGENTS.md`.
   - The exact commands are recorded under *Project facts* in `AGENTS.md`.
 - **Depends on:** —
-- **Lead:** Tech Lead · **Status:** Ready
+- **Lead:** Tech Lead · **Status:** Done (clean source export, Xcode 26.6, 106 macOS tests and 87 iPhone Simulator tests passed)
 
 ### F2 Every change gets an automatic pass/fail verdict
 

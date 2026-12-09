@@ -104,13 +104,13 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Platforms | iOS and macOS, deployment target 26.2. visionOS is unsupported (its leftover build configuration is removed by roadmap goal F6). |
 | Toolchain | Xcode 26.2 or later. |
 | Signing | Free Personal Team (no paid developer program membership). Use only capabilities a Personal Team supports: no iCloud (CloudKit, documents, key-value storage) and no push. iPhone installs expire after 7 days and need a rebuild and reinstall. Always reinstall over the existing app; never delete it to fix signing, because that erases the on-device library and saved state. Keep the bundle identifier stable. |
-| Project | `AnimenzPlayer.xcodeproj`, scheme `AnimenzPlayer`. App and test folders are filesystem-synchronized: new files in `AnimenzPlayer/` or `AnimenzPlayerTests/` join their targets automatically. |
+| Project | `AnimenzPlayer.xcodeproj`, shared scheme `AnimenzPlayer`. App and test folders are filesystem-synchronized: new files in `AnimenzPlayer/` or `AnimenzPlayerTests/` join their targets automatically. |
 | Source layout | `AnimenzPlayer/{App,Models,Services,ViewModels,Views}`, tests in `AnimenzPlayerTests/`. |
 | Test (macOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=macOS' test` |
-| Test (iOS) | To be recorded by roadmap goal F1. |
+| Test (iOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test`. Choose an available iOS 26.2 or newer destination if needed, as described in [Contributing](CONTRIBUTING.md#running-tests). |
 | Format and lint | To be recorded by roadmap goal F3. |
 | Product | A personal player for two parallel collections: Music and Lectures. Content is downloaded from YouTube in the Mac app (roadmap Phase 2). The app is being renamed (roadmap goal C5); until then it is "Animenz Player". |
 | Library today | Music only, local, in `AnimenzPlayer/Music/` (ignored by Git), bundled at build time, scanned flat. Tests do not need it. Roadmap goal C1 replaces this with a runtime library. |
 | Downloader | To be recorded by roadmap goal C3: how it is supplied, how it is updated, and how it fits the sandbox. |
-| Asset catalog | `AnimenzPlayer/Assets.xcassets/` is currently ignored by Git (being revisited by roadmap goals F1 and C5). |
+| Asset catalog | A clean checkout builds without an asset catalog. The optional local `AnimenzPlayer/Assets.xcassets/` remains ignored by Git alongside bundled music and private artwork. C5 adds the shared app icon and accent color. |
 | Further reading | [README](README.md), [architecture](docs/architecture.md), [troubleshooting](docs/troubleshooting.md), [contributing](CONTRIBUTING.md) |

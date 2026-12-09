@@ -133,7 +133,9 @@ final class PersistenceStore: ObservableObject {
                     throw LoadError.unsupportedVersion
                 }
                 state = try decoder.decode(VersionedState.self, from: data).state
-            } else if let data = try Self.readIfPresent(version1) {
+            } else if let data = try Self.readIfPresent(version1),
+                try !Self.wasWrittenLater(fileURL, than: version1)
+            {
                 guard try decoder.decode(Version.self, from: data).version == 1 else {
                     throw LoadError.unsupportedVersion
                 }
@@ -201,14 +203,27 @@ final class PersistenceStore: ObservableObject {
     }
 
     private static func readIfPresent(_ url: URL) throws -> Data? {
-        do {
-            _ = try FileManager.default.attributesOfItem(atPath: url.path)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
-            return nil
-        }
+        guard try attributesIfPresent(url) != nil else { return nil }
         // Detect a broken symlink or a file that disappeared after inspection as a
         // read failure, so a damaged or changing path cannot be replaced silently.
         return try Data(contentsOf: url)
+    }
+
+    private static func wasWrittenLater(_ url: URL, than versionedURL: URL) throws -> Bool {
+        // An older build can still write its legacy file after another build has
+        // created version 1. Only resolve that ordering before version 2 exists.
+        guard let legacy = try attributesIfPresent(url)?[.modificationDate] as? Date,
+            let versioned = try attributesIfPresent(versionedURL)?[.modificationDate] as? Date
+        else { return false }
+        return legacy > versioned
+    }
+
+    private static func attributesIfPresent(_ url: URL) throws -> [FileAttributeKey: Any]? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return nil
+        }
     }
 
     private static func reportFailure(_ operation: String, _ error: Error) {

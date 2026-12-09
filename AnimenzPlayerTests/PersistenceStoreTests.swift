@@ -119,6 +119,33 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
+    func testFirstVersion2MigrationUsesNewerLegacyStateFromTheRunningOlderBuild() async throws {
+        try withStateFiles { legacy, version1, version2 in
+            let files = FileManager.default
+            try legacyContents.write(to: legacy)
+            try version1Contents.write(to: version1)
+            try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: version1.path)
+            try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 200)], ofItemAtPath: legacy.path)
+
+            let migrated = PersistenceStore(fileURL: legacy)
+            XCTAssertEqual(migrated.state.lastTrack, first)
+            XCTAssertEqual(migrated.state.lastPosition, 83.5)
+            XCTAssertEqual(migrated.state.favorites, [first, second])
+            XCTAssertEqual(migrated.state.recentlyPlayed, [second, first])
+            migrated.flush()
+
+            XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
+            XCTAssertEqual(try Data(contentsOf: version1), version1Contents)
+            XCTAssertTrue(files.fileExists(atPath: version2.path))
+            let resumed = PersistenceStore(fileURL: legacy)
+            resumed.update { $0.trackPositions[first] = 125 }
+            resumed.flush()
+
+            try files.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: legacy.path)
+            XCTAssertEqual(PersistenceStore(fileURL: legacy).state.lastPosition, 125)
+        }
+    }
+
     func testEarlierLegacyFormatSuppliesOnlyMissingFields() async throws {
         try withStateFiles { legacy, _, _ in
             try Data(#"{"lastPosition":0,"isShuffled":true}"#.utf8).write(to: legacy)

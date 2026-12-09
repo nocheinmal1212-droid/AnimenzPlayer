@@ -18,8 +18,13 @@ struct PlayerBarView: View {
         .padding(.horizontal, 28)
         .padding(.vertical, 20)
         .frame(maxWidth: .infinity)
-        .background(barBackground)
-        .clipped()  // belt — clips any residual overflow
+        .background(artworkBackground)
+        .clipped()
+        #if os(iOS)
+        .background(.regularMaterial, ignoresSafeAreaEdges: .bottom)
+        #else
+        .background(.regularMaterial, ignoresSafeAreaEdges: [])
+        #endif
         .overlay(alignment: .top) { topDivider }  // hairline separator from the list
         .task(id: player.currentTrack?.id) {
             await loadArtwork()
@@ -32,31 +37,24 @@ struct PlayerBarView: View {
 
     // MARK: - Background
 
-    /// Ambient blurred artwork layered on top of the material. Sized with a
-    /// GeometryReader + explicit .frame so the image never reports its natural
-    /// (potentially huge) dimensions back up the layout tree — which was the
-    /// cause of the earlier bug where the blur overflowed upward and blocked
-    /// clicks on the track list.
-    private var barBackground: some View {
+    /// Size the blurred artwork to the player so the image's natural size
+    /// cannot affect the layout of the footer or list.
+    private var artworkBackground: some View {
         GeometryReader { geo in
-            ZStack {
-                Rectangle().fill(.regularMaterial)
-
-                if let artwork {
-                    Image(platformImage: artwork)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()  // suspenders — clip before blur
-                        .blur(radius: 48)
-                        .saturation(1.4)
-                        .opacity(0.35)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
+            if let artwork {
+                Image(platformImage: artwork)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .blur(radius: 48)
+                    .saturation(1.4)
+                    .opacity(0.35)
+                    .transition(.opacity)
             }
-            .animation(.easeInOut(duration: 0.5), value: artwork != nil)
         }
+        .animation(.easeInOut(duration: 0.5), value: artwork != nil)
+        .allowsHitTesting(false)
     }
 
     private var topDivider: some View {

@@ -98,8 +98,8 @@ Diagnostics observe playback and system state without driving recovery. Disk wri
 
 Artwork loads sidecars first, then embedded metadata. ImageIO downsamples during decoding. Cache keys include track URL and rendering size; thumbnail and player images have 160 px and 600 px limits, respectively, with a 64 MiB cost limit.
 
-`ContentView` keeps `NavigationStack` as its navigation root. Search and toolbar modifiers attach to a stable wrapper inside the stack, so list/empty-state swaps do not tear down the search host. The ambient artwork paints through `.background`; the scope chip and player bar use a bottom safe-area inset. Preserve this relationship when editing layout: a sibling background with `ignoresSafeArea` can change safe-area propagation and hit-testing.
+`ContentView` keeps `NavigationStack` as its navigation root. Search and toolbar modifiers attach to a stable wrapper inside the stack, so list and empty-state swaps keep the search host. The ambient artwork paints through `.background`. The scope chip and player bar sit below the library in the iPhone content stack, which reserves space for the final list row. The Mac uses a bottom safe-area inset for these controls.
 
-On iPhone, notices take space above the library in the navigation content. Playback errors take priority over the install expiry reminder. The reminder pauses while search is active so the keyboard, results, and player controls remain usable together.
+On iPhone, the player background covers the bottom container safe area. The controls stay in the inset above the home indicator. Notices take space above the library in the navigation content. Playback errors take priority over the install expiry reminder. The reminder pauses while search is active so the keyboard, results, and player controls remain usable together.
 
 macOS menu command buttons remain in the command tree, using disabled states where appropriate. Their shortcuts avoid common text-navigation bindings. The [manual checks](../CONTRIBUTING.md#manual-checks) cover behavior that logic tests do not render.

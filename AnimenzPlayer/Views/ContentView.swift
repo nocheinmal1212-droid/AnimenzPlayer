@@ -98,6 +98,7 @@ struct ContentView: View {
                     topNotice
                     CollectionPicker(selection: $collection)
                     contentBody
+                    bottomAccessories
                 }
                 #else
                 contentBody
@@ -145,9 +146,11 @@ struct ContentView: View {
             AmbientBackground(scope: player.isPlayingLecture ? .all : player.currentScope, library: player.tracks)
                 .ignoresSafeArea()
         }
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomAccessories
         }
+        #endif
         .animation(
             .spring(duration: 0.4, bounce: 0.12),
             value: player.currentScope
@@ -208,7 +211,7 @@ struct ContentView: View {
         }
     }
 
-    /// Bottom safe-area inset: scope chip + player bar, stacked.
+    /// The scope chip and player bar share a footer beneath the library.
     @ViewBuilder
     private var bottomAccessories: some View {
         VStack(spacing: 8) {

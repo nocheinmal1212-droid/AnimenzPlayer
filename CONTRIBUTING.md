@@ -16,16 +16,19 @@ The project uses filesystem-synchronized app and test folders. New Swift files b
 
 ## Running tests
 
-The `AnimenzPlayerTests` target already exists. Select the `AnimenzPlayer` scheme and **My Mac** or a supported iOS Simulator, then press **⌘U** or choose **Product → Test**. Individual cases can be run from their gutter icons.
+The shared `AnimenzPlayer` scheme runs the `AnimenzPlayerTests` target. Select **My Mac** or a supported iOS Simulator, then press **⌘U** or choose **Product → Test**. Individual cases can be run from their gutter icons.
 
-For a local command-line macOS run from the repository root:
+From a fresh clone, run both suites from the repository root:
 
 ```sh
 xcodebuild -project AnimenzPlayer.xcodeproj \
   -scheme AnimenzPlayer -destination 'platform=macOS' test
+
+xcodebuild -project AnimenzPlayer.xcodeproj \
+  -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test
 ```
 
-Use full Xcode as the active developer directory. If your system selects Command Line Tools, set `DEVELOPER_DIR` to your Xcode app's `Contents/Developer` directory for the command. Physical-device builds require your own signing configuration.
+Use full Xcode as the active developer directory. If your system selects Command Line Tools, set `DEVELOPER_DIR` to your Xcode app's `Contents/Developer` directory for the command. Install an iOS 26.2 or newer simulator runtime and use `xcrun simctl list devices available` to pick an installed iPhone model and OS if the example destination is unavailable. My Mac and iOS Simulator use local signing. Physical-device builds require your own signing configuration.
 
 Coverage includes queue and repeat semantics, coordinator intents, search and show derivation, scope behavior, sleep timers, recovery and cancellation, diagnostics retention/export, and player-state instrumentation. Most coordinator tests use `MockPlaybackEngine`; engine and instrumentation tests also exercise AVPlayer. Titles used by search fixtures are written directly into the test code and are drawn from [`music_list.txt`](AnimenzPlayer/music_list.txt). Tests do not require your personal music library.
 

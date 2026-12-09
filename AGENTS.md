@@ -103,6 +103,7 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Language and UI | Swift, SwiftUI. Swift 5 language mode (`SWIFT_VERSION = 5.0`). |
 | Platforms | iOS and macOS, deployment target 26.2. visionOS is unsupported (its leftover build configuration is removed by roadmap goal F6). |
 | Toolchain | Xcode 26.2 or later. |
+| Signing | Free Personal Team (no paid developer program membership). Use only capabilities a Personal Team supports: no iCloud (CloudKit, documents, key-value storage) and no push. iPhone installs expire after 7 days and need a rebuild and reinstall. Always reinstall over the existing app; never delete it to fix signing, because that erases the on-device library and saved state. Keep the bundle identifier stable. |
 | Project | `AnimenzPlayer.xcodeproj`, scheme `AnimenzPlayer`. App and test folders are filesystem-synchronized: new files in `AnimenzPlayer/` or `AnimenzPlayerTests/` join their targets automatically. |
 | Source layout | `AnimenzPlayer/{App,Models,Services,ViewModels,Views}`, tests in `AnimenzPlayerTests/`. |
 | Test (macOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=macOS' test` |

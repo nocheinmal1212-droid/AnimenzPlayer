@@ -24,10 +24,10 @@ The Maintainer has changed the product. The app is now a personal player for two
 3. **Before the Foundation checkpoint, look into the risks for C2 and C3** without merging product code:
    - How would the downloader be supplied and kept updated?
    - How does it fit the Mac app's sandbox?
-   - Which Mac-to-iPhone transport works with the Maintainer's Apple developer account? Ask the Maintainer which account type they have.
+   - Which Mac-to-iPhone transport works within a free Personal Team's capabilities? The Maintainer has confirmed the account is free: no iCloud capabilities, and iPhone installs expire weekly. See C2, F7, and the *Signing* row in `AGENTS.md`.
 
-   Report what you find in a reply handoff, so that C2 can be promoted and the Design Owner can write the C3 UX spec with the real constraints in view.
+   Report what you find in a reply handoff, so that the Design Owner can write the C3 UX spec, and any C2 sync UX, with the real constraints in view.
 
 ## Done when
 
-The risk findings are in a reply handoff, and C2's open transport question is answered.
+The risk findings, including the chosen C2 transport, are in a reply handoff.

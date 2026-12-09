@@ -160,9 +160,14 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 
 ### F7 A new build reaches the Maintainer's devices by one routine
 
-- **Outcome:** Putting the current main branch onto the Maintainer's iPhone and Mac is a short documented routine with clear versioning.
-- **Why:** For a personal app, "shipped" means "on my devices." Every feature is worth nothing until it gets there.
-- **Done when:** The routine is documented, and the Maintainer confirms it works once on each platform. The installed build shows a version that can be traced to a commit. Until C1 lands, the routine also covers today's bundled music.
+- **Outcome:** Putting the current main branch onto the Maintainer's iPhone and Mac is a short documented routine with clear versioning. On the iPhone, the weekly reinstall that free signing forces is routine, and it never loses the library or saved state.
+- **Why:** For a personal app, "shipped" means "on my devices." With a free Personal Team, the iPhone app stops opening 7 days after each install, so reinstalling is a weekly chore that must be painless and safe. Once lectures are stored on the iPhone, losing them to a botched reinstall would be costly.
+- **Done when:**
+  - The routine is documented, and the Maintainer confirms it works once on each platform.
+  - The installed build shows a version that can be traced to a commit.
+  - Reinstalling over an expired iPhone build keeps the library and saved state.
+  - The Maintainer can see when the current iPhone install will expire before it does.
+  - Until C1 lands, the routine also covers today's bundled music.
 - **Depends on:** F1
 - **Lead:** Tech Lead · **Status:** Ready
 
@@ -201,12 +206,12 @@ Turn the app from a player for a bundled music library into a player for two par
 - **Outcome:** Audio downloaded on the Mac appears in the iPhone's library with its metadata, artwork, and course grouping, without manual copying. Once it is on the iPhone, it plays offline.
 - **Why:** Downloads happen only on the Mac, but much of the listening, lectures especially, happens on the iPhone.
 - **Done when:** A newly downloaded lecture course and a newly downloaded music track both become playable on the iPhone without a cable or a manual Files step.
+- **Constraint:** The Maintainer signs with a free Personal Team, so the transport must use only capabilities a Personal Team supports. That rules out iCloud capabilities (CloudKit, iCloud documents, iCloud key-value storage). The Tech Lead chooses the transport within this limit and records the choice in *Project facts*.
 - **Open questions:**
-  - Which transport fits the Maintainer's Apple developer account? Some options need paid-program capabilities.
-  - Do positions and favorites also follow between devices now, or only the files? Following state is also a Phase 4 candidate.
+  - Do positions and favorites also follow between devices now, or only the files? Following state is also a Phase 4 candidate, and it would have to use the same transport.
   - How does the iPhone manage storage for large courses?
 - **Depends on:** C1
-- **Lead:** Tech Lead · **Status:** Provisional (the Tech Lead promotes it once the transport question is answered with the Maintainer)
+- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint)
 
 ### C3 Download from YouTube in the Mac app
 
@@ -331,7 +336,7 @@ These are hypotheses for N1 to evaluate, not commitments. N1 may drop, merge, or
 - **Captions and transcripts.** Fetch captions published with a video for follow-along text and search inside a lecture. Speech-to-text only where no captions exist.
 - **Bookmarks and notes.** Mark a moment in a lecture, add a note, and jump back to it later.
 - **Chapters.** Jump between chapters when the source video defines them.
-- **State follows the listener.** Positions, finished status, and favorites match on iPhone and Mac (if C2 does not already cover it).
+- **State follows the listener.** Positions, finished status, and favorites match on iPhone and Mac (if C2 does not already cover it). iCloud is unavailable with free signing, so this would use C2's transport.
 - **Follow a playlist.** The Mac picks up new videos added to a followed course playlist.
 - **Storage management.** See space used, remove finished lectures, and choose what the iPhone keeps.
 - **Clearer speech.** Trim silences and boost voices for lectures.
@@ -364,3 +369,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 
 - 2026-12-08 · Design Owner · Created roadmap (Phases 0–4) and marked P0.1 Done. · Initial plan, agreed with the Maintainer: personal app, iOS and macOS first-class, visionOS dropped, default revision and checkpoint rules.
 - 2026-12-08 · Design Owner · Product change. Added Phase 2 (C1–C5: two parallel collections, Mac-to-iPhone library, YouTube download in the Mac app, lecture listening controls, new name and icon). Renumbered features to Phase 4 and sustain to Phase 5. Rewrote the north star, principles, and non-goals. Named checkpoints instead of lettering them, and added the *Name* and *Core usable* checkpoints. Superseded U6 with C5. Updated U1–U5 and the candidate pool for lectures. Added lecture context to F4, F5, and F7 without changing their intent. · Maintainer decision: the app becomes a personal player for music plus downloaded lectures (for example MIT OpenCourseWare). Music stays. Downloading happens in the Mac app only, from YouTube only, audio only. Transcription is optional.
+- 2026-12-08 · Design Owner · Added free-signing constraints: F7 now covers the weekly iPhone reinstall, keeping data intact, and seeing when the install expires. C2 is limited to Personal Team capabilities (no iCloud) and promoted to Ready, since its transport question is answered. Updated the state-sync candidate. · The Maintainer uses a free Apple developer account (Personal Team). Apple's terms for it: iOS provisioning expires after 7 days, at most 3 apps per device, and no iCloud or push capabilities.

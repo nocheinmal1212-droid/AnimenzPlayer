@@ -1,8 +1,9 @@
 import Foundation
 
-/// A durable reference to bundled music, or an exact URL for any other source.
+/// A durable reference to library items, or an exact URL for other sources.
 enum SavedTrackReference: Codable, Hashable {
     case bundled(filename: String)
+    case runtime(id: UUID)
     case url(value: URL)
 
     init(url: URL) {
@@ -23,8 +24,8 @@ enum SavedTrackReference: Codable, Hashable {
 
     func resolve(in tracks: [Track]) -> Track? {
         switch self {
-        case .bundled(let filename):
-            let matches = tracks.filter { $0.savedReference == .bundled(filename: filename) }
+        case .bundled, .runtime:
+            let matches = tracks.filter { $0.savedReference == self }
             return matches.count == 1 ? matches.first : nil
         case .url(let url):
             return tracks.first { $0.url == url }

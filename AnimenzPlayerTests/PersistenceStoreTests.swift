@@ -28,27 +28,49 @@ final class PersistenceStoreTests: XCTestCase {
         """#.utf8
     )
 
+    private let version1Contents = Data(
+        #"""
+        {
+            "version": 1,
+            "state": {
+                "lastTrack": { "bundled": { "filename": "002 - Second.m4a" } },
+                "lastPosition": 17.25,
+                "isShuffled": false,
+                "repeatMode": "all",
+                "favorites": [{ "bundled": { "filename": "001 - Attack on Titan.m4a" } }],
+                "recentlyPlayed": [
+                    { "bundled": { "filename": "002 - Second.m4a" } },
+                    { "bundled": { "filename": "001 - Attack on Titan.m4a" } }
+                ],
+                "lastScopeQuery": "Second"
+            }
+        }
+        """#.utf8
+    )
+
     private let first: SavedTrackReference = .bundled(filename: "001 - Attack on Titan.m4a")
     private let second: SavedTrackReference = .bundled(filename: "002 - Second.m4a")
 
     private func withStateFiles(
-        _ verify: (URL, URL) throws -> Void
+        _ verify: (URL, URL, URL) throws -> Void
     ) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         try verify(
             directory.appendingPathComponent("player-state.json"),
-            directory.appendingPathComponent("player-state.versioned.json")
+            directory.appendingPathComponent("player-state.versioned.json"),
+            directory.appendingPathComponent("player-state.v2.json")
         )
     }
 
     func testLegacyMigrationKeepsStateAndOriginalBytes() async throws {
-        try withStateFiles { legacy, versioned in
+        try withStateFiles { legacy, version1, version2 in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
             XCTAssertEqual(store.state.lastTrack, first)
             XCTAssertEqual(store.state.lastPosition, 83.5)
+            XCTAssertEqual(store.state.trackPositions, [first: 83.5])
             XCTAssertTrue(store.state.isShuffled)
             XCTAssertEqual(store.state.repeatMode, .one)
             XCTAssertEqual(store.state.favorites, [first, second])
@@ -58,20 +80,52 @@ final class PersistenceStoreTests: XCTestCase {
             store.flush()
 
             XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
-            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: versioned)) as? [String: Any])
-            XCTAssertEqual(object["version"] as? Int, 1)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: version1.path))
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: version2)) as? [String: Any])
+            XCTAssertEqual(object["version"] as? Int, 2)
             let state = try XCTUnwrap(object["state"] as? [String: Any])
             XCTAssertNil(state["themedBackgroundsEnabled"])
             XCTAssertEqual(PersistenceStore(fileURL: legacy).state, store.state)
         }
     }
 
+    func testVersion1MigrationKeepsBothPriorFilesAndSeedsTheLastPosition() async throws {
+        try withStateFiles { legacy, version1, version2 in
+            try legacyContents.write(to: legacy)
+            try version1Contents.write(to: version1)
+
+            let store = PersistenceStore(fileURL: legacy)
+            XCTAssertEqual(store.state.lastTrack, second)
+            XCTAssertEqual(store.state.lastPosition, 17.25)
+            XCTAssertEqual(store.state.trackPositions, [second: 17.25])
+            XCTAssertFalse(store.state.isShuffled)
+            XCTAssertEqual(store.state.repeatMode, .all)
+            XCTAssertEqual(store.state.favorites, [first])
+            XCTAssertEqual(store.state.recentlyPlayed, [second, first])
+            XCTAssertEqual(store.state.lastScopeQuery, "Second")
+
+            let track = Track(url: URL(fileURLWithPath: "/new/iPhone/AnimenzPlayer.app/Music/001 - Attack on Titan.m4a"))
+            let session = PlaybackSessionStore(persistence: store)
+            session.flush(track: track, position: 47.75)
+
+            XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
+            XCTAssertEqual(try Data(contentsOf: version1), version1Contents)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: version2.path))
+            let reopened = PersistenceStore(fileURL: legacy)
+            XCTAssertEqual(reopened.state.lastTrack, first)
+            XCTAssertEqual(reopened.state.lastPosition, 47.75)
+            XCTAssertEqual(reopened.state.trackPositions, [first: 47.75, second: 17.25])
+            XCTAssertEqual(reopened.state, store.state)
+        }
+    }
+
     func testEarlierLegacyFormatSuppliesOnlyMissingFields() async throws {
-        try withStateFiles { legacy, _ in
+        try withStateFiles { legacy, _, _ in
             try Data(#"{"lastPosition":0,"isShuffled":true}"#.utf8).write(to: legacy)
             let state = PersistenceStore(fileURL: legacy).state
             XCTAssertTrue(state.isShuffled)
             XCTAssertNil(state.lastTrack)
+            XCTAssertTrue(state.trackPositions.isEmpty)
             XCTAssertEqual(state.repeatMode, .off)
             XCTAssertTrue(state.favorites.isEmpty)
             XCTAssertTrue(state.recentlyPlayed.isEmpty)
@@ -79,7 +133,7 @@ final class PersistenceStoreTests: XCTestCase {
     }
 
     func testLegacyValuesResolveInMovedBundlesAndKeepMissingItems() async throws {
-        try withStateFiles { legacy, _ in
+        try withStateFiles { legacy, _, _ in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
             let iPhoneTrack = Track(
@@ -99,7 +153,7 @@ final class PersistenceStoreTests: XCTestCase {
     }
 
     func testBadLegacyDataRemainsUnchangedAndDoesNotCreateVersionedState() async throws {
-        try withStateFiles { legacy, versioned in
+        try withStateFiles { legacy, version1, version2 in
             let badLegacy = Data(#"{"lastPosition":4,"isShuffled":false,"favorites":null}"#.utf8)
             try badLegacy.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
@@ -107,38 +161,50 @@ final class PersistenceStoreTests: XCTestCase {
             store.flush()
 
             XCTAssertEqual(try Data(contentsOf: legacy), badLegacy)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: versioned.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: version1.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: version2.path))
             XCTAssertEqual(store.state.repeatMode, .one)
         }
     }
 
-    func testMalformedAndFutureStateSurviveUpdatesAndFlush() async throws {
+    func testMalformedAndFutureStateArePreservedAtEitherVersionedPath() async throws {
         for candidate in [Data("not valid JSON".utf8), Data(#"{"version":99,"state":{"isShuffled":true}}"#.utf8)] {
-            try withStateFiles { legacy, versioned in
-                try legacyContents.write(to: legacy)
-                try candidate.write(to: versioned)
-                let store = PersistenceStore(fileURL: legacy)
-                store.update { $0.repeatMode = .all }
-                store.flush()
+            for damageNewest in [false, true] {
+                try withStateFiles { legacy, version1, version2 in
+                    try legacyContents.write(to: legacy)
+                    let prior = damageNewest ? version1Contents : candidate
+                    try prior.write(to: version1)
+                    if damageNewest { try candidate.write(to: version2) }
 
-                XCTAssertEqual(try Data(contentsOf: versioned), candidate)
-                XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
+                    let store = PersistenceStore(fileURL: legacy)
+                    XCTAssertNil(store.state.lastTrack)
+                    store.update { $0.repeatMode = .all }
+                    store.flush()
+
+                    XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
+                    XCTAssertEqual(try Data(contentsOf: version1), prior)
+                    if damageNewest {
+                        XCTAssertEqual(try Data(contentsOf: version2), candidate)
+                    } else {
+                        XCTAssertFalse(FileManager.default.fileExists(atPath: version2.path))
+                    }
+                }
             }
         }
     }
 
     func testFailedMigrationCanBeRetriedWithLegacyFileIntact() async throws {
-        try withStateFiles { legacy, versioned in
+        try withStateFiles { legacy, _, version2 in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
-            try FileManager.default.createDirectory(at: versioned, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: version2, withIntermediateDirectories: false)
 
             store.flush()
 
             XCTAssertEqual(try Data(contentsOf: legacy), legacyContents)
-            try FileManager.default.removeItem(at: versioned)
+            try FileManager.default.removeItem(at: version2)
             store.flush()
-            XCTAssertTrue(FileManager.default.fileExists(atPath: versioned.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: version2.path))
             XCTAssertEqual(PersistenceStore(fileURL: legacy).state, store.state)
         }
     }

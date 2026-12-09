@@ -12,7 +12,6 @@ final class PlaybackSessionStore {
     }
 
     private let persistence: PersistenceStore
-    private var positionWriteBucket = -1
     private var scopeObservation: AnyCancellable?
 
     init(persistence: PersistenceStore) {
@@ -58,17 +57,21 @@ final class PlaybackSessionStore {
         persistence.update { $0.repeatMode = repeatMode }
     }
 
-    func savePositionIfDue(_ time: Double) {
-        let bucket = Int(time) / 5
-        guard bucket != positionWriteBucket else { return }
-        positionWriteBucket = bucket
-        persistence.update { $0.lastPosition = time }
+    func savePositionIfDue(_ time: Double, for track: Track) {
+        if let saved = persistence.state.trackPositions[track.savedReference],
+            (saved / 5).rounded(.down) == (time / 5).rounded(.down)
+        {
+            return
+        }
+        saveTrack(track, position: time)
     }
 
     func saveTrack(_ track: Track, position: Double) {
+        guard position.isFinite, position >= 0 else { return }
+        let reference = track.savedReference
         persistence.update {
-            $0.lastTrack = track.savedReference
-            $0.lastPosition = position
+            $0.lastTrack = reference
+            $0.trackPositions[reference] = position
         }
     }
 

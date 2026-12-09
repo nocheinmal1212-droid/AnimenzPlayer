@@ -106,7 +106,6 @@ final class PlayerViewModel: ObservableObject {
             }
         )
         session.observeScope($currentScope)
-        observeLibraryReloads()
         restorePlayback()
     }
 
@@ -247,7 +246,7 @@ final class PlayerViewModel: ObservableObject {
     /// surfaces `.noTracksAvailable` and leaves the queue untouched.
     func play(_ track: Track, inScope newScope: PlaybackScope) {
         logContext("intent.select_track", ["source": "interface", "targetTrack": PlaybackDiagnostics.trackID(track.url)])
-        let scopeTracks = tracksForScope(newScope)
+        let scopeTracks = tracksForScope(newScope, in: tracks)
         guard !scopeTracks.isEmpty, scopeTracks.contains(track) else {
             currentError = .noTracksAvailable
             return
@@ -289,8 +288,8 @@ final class PlayerViewModel: ObservableObject {
         engine.onTimeChange = { [weak self] time in
             guard let self else { return }
             self.progressModel.progress = time
-            guard self.playbackTask == nil, self.currentTrack != nil else { return }
-            self.session.savePositionIfDue(time)
+            guard self.playbackTask == nil, let track = self.currentTrack else { return }
+            self.session.savePositionIfDue(time, for: track)
         }
         engine.onDurationChange = { [weak self] dur in
             self?.duration = dur
@@ -314,11 +313,13 @@ final class PlayerViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
-        // When the library finishes (re-)scanning, refresh the queue while
-        // preserving the currently-playing track if it survived the rescan.
+        // Use the emitted snapshot because the library's property still holds
+        // its previous value when @Published sends the update.
         library.$tracks
             .sink { [weak self] tracks in
-                self?.queue.setTracks(tracks, preservingCurrent: true)
+                guard let self else { return }
+                self.objectWillChange.send()
+                self.reapplyScopeAfterLibraryChange(tracks)
             }
             .store(in: &cancellables)
     }
@@ -366,17 +367,6 @@ final class PlayerViewModel: ObservableObject {
             self?.pausePlayback()
             Haptics.play(.warning)
         }
-    }
-
-    /// The initial library snapshot is handled by restoration.
-    private func observeLibraryReloads() {
-        library.$tracks
-            .dropFirst()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.reapplyScopeAfterLibraryChange()
-            }
-            .store(in: &cancellables)
     }
 
     /// Called when a track finishes naturally. Consults repeat mode and the
@@ -462,11 +452,11 @@ final class PlayerViewModel: ObservableObject {
 
     /// Resolve a scope to its ordered list of tracks. Search scopes carry
     /// their own snapshot; the other cases derive from current state.
-    private func tracksForScope(_ scope: PlaybackScope) -> [Track] {
+    private func tracksForScope(_ scope: PlaybackScope, in tracks: [Track]) -> [Track] {
         switch scope {
         case .all: return tracks
-        case .favorites: return favoriteTracks
-        case .recent: return recentlyPlayedTracks
+        case .favorites: return listeningState.favoriteTracks(in: tracks)
+        case .recent: return listeningState.recentlyPlayedTracks(in: tracks)
         case .search(_, let results): return results
         }
     }
@@ -474,21 +464,14 @@ final class PlayerViewModel: ObservableObject {
     /// Rebuilds the queue after a library rescan so playback never points at
     /// stale URLs. For `.search`, re-ranks with the new library; if nothing
     /// matches any more, silently drops back to `.all`.
-    private func reapplyScopeAfterLibraryChange() {
+    private func reapplyScopeAfterLibraryChange(_ tracks: [Track]) {
         switch currentScope {
-        case .all:
-            // Handled by the bindLibrary sink; nothing to do.
-            return
-        case .favorites, .recent:
-            queue.setTracks(tracksForScope(currentScope), preservingCurrent: true)
         case .search(let query, _):
-            let fresh = SearchEngine.rank(query, in: library.tracks)
-            if fresh.isEmpty {
-                clearScope()
-            } else {
-                queue.setTracks(fresh, preservingCurrent: true)
-                currentScope = .search(query: query, results: fresh)
-            }
+            let results = SearchEngine.rank(query, in: tracks)
+            queue.setTracks(results.isEmpty ? tracks : results)
+            currentScope = results.isEmpty ? .all : .search(query: query, results: results)
+        case .all, .favorites, .recent:
+            queue.setTracks(tracksForScope(currentScope, in: tracks))
         }
     }
 
@@ -517,6 +500,9 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - Playback helper
 
     private func startPlayback(_ track: Track) {
+        if playbackTask == nil, let currentTrack {
+            session.saveTrack(currentTrack, position: engine.currentTime)
+        }
         playbackRequest &+= 1
         let revision = playbackRequest
         playbackTask?.cancel()

@@ -273,7 +273,7 @@ final class PlayerViewModelTests: XCTestCase {
 
     func testFlushDuringRestoreKeepsSavedTrackAndPosition() async {
         let track = TestTrack.make(index: 1)
-        let initialState = PersistenceStore.State(lastTrack: track.savedReference, lastPosition: 83.5)
+        let initialState = PersistenceStore.State(lastTrack: track.savedReference, trackPositions: [track.savedReference: 83.5])
         let (vm, engine, _, persistence) = makeViewModel(tracks: [track], initialState: initialState)
 
         engine.simulateTimeTick(0)
@@ -288,7 +288,7 @@ final class PlayerViewModelTests: XCTestCase {
 
     func testFlushWithoutLibraryKeepsSavedTrackAndPosition() async {
         let track = TestTrack.make(index: 1)
-        let initialState = PersistenceStore.State(lastTrack: track.savedReference, lastPosition: 83.5)
+        let initialState = PersistenceStore.State(lastTrack: track.savedReference, trackPositions: [track.savedReference: 83.5])
         let (vm, _, _, persistence) = makeViewModel(tracks: [], initialState: initialState)
 
         vm.flushPendingState()
@@ -304,6 +304,68 @@ final class PlayerViewModelTests: XCTestCase {
 
         engine.simulateTimeTick(42.5)
         XCTAssertEqual(vm.progress, 42.5)
+    }
+
+    func testTrackSwitchStoresLatestPositionAndMusicStillRestartsOnReplay() async {
+        let (vm, engine, _, persistence) = makeViewModel()
+        let first = vm.tracks[0]
+        let second = vm.tracks[1]
+        vm.play(first)
+        await vm.playbackTask?.value
+        engine.simulateTimeTick(16.25)
+        engine.currentTime = 18.75
+
+        vm.play(second)
+        await vm.playbackTask?.value
+        engine.simulateTimeTick(17.5)
+
+        XCTAssertEqual(persistence.state.lastTrack, second.savedReference)
+        XCTAssertEqual(persistence.state.trackPositions, [first.savedReference: 18.75, second.savedReference: 17.5])
+
+        vm.play(first)
+        await vm.playbackTask?.value
+
+        XCTAssertTrue(engine.seekTargets.isEmpty)
+        XCTAssertEqual(vm.progress, 0)
+        XCTAssertEqual(persistence.state.trackPositions, [first.savedReference: 0, second.savedReference: 17.5])
+    }
+
+    func testSupersededLoadDoesNotReplacePreviousItemPosition() async throws {
+        let (vm, engine, _, persistence) = makeViewModel()
+        let first = vm.tracks[0]
+        let second = vm.tracks[1]
+        let third = vm.tracks[2]
+        vm.play(first)
+        await vm.playbackTask?.value
+        engine.simulateTimeTick(16.25)
+        engine.currentTime = 18.75
+
+        let replacementStarted = expectation(description: "replacement load is suspended")
+        var resume: CheckedContinuation<Void, Never>?
+        engine.loadSuspension = { url in
+            guard url == second.url else { return }
+            await withCheckedContinuation { continuation in
+                resume = continuation
+                replacementStarted.fulfill()
+            }
+            try Task.checkCancellation()
+        }
+        vm.play(second)
+        let replacement = try XCTUnwrap(vm.playbackTask)
+        await fulfillment(of: [replacementStarted], timeout: 2)
+
+        engine.simulateTimeTick(0)
+        vm.flushPendingState()
+        XCTAssertEqual(persistence.state.lastTrack, first.savedReference)
+        XCTAssertEqual(persistence.state.trackPositions, [first.savedReference: 18.75])
+
+        vm.play(third)
+        await vm.playbackTask?.value
+        resume?.resume()
+        await replacement.value
+
+        XCTAssertEqual(persistence.state.lastTrack, third.savedReference)
+        XCTAssertEqual(persistence.state.trackPositions, [first.savedReference: 18.75, third.savedReference: 0])
     }
 
     // MARK: - Scoped playback
@@ -443,6 +505,83 @@ final class PlayerViewModelTests: XCTestCase {
         persistence.flush()
 
         XCTAssertNil(persistence.state.lastScopeQuery)
+    }
+
+    func testLibraryReloadNotifiesTrackObservers() async {
+        let (vm, _, library, _) = makeViewModel()
+        let newTrack = TestTrack.make(index: 4)
+        var changes = 0
+        let observation = vm.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
+
+        library.setTracks([newTrack])
+
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(vm.tracks, [newTrack])
+    }
+
+    func testLibraryReloadRebuildsSearchScopeAndPreservesPlayback() async {
+        let first = TestTrack.make(index: 1, title: "Etude 1")
+        let playing = TestTrack.make(index: 2, title: "Etude 2")
+        let removed = TestTrack.make(index: 3, title: "Etude 3")
+        let added = TestTrack.make(index: 4, title: "Etude 4")
+        let unrelated = TestTrack.make(index: 5, title: "Overture")
+        let (vm, engine, library, _) = makeViewModel(tracks: [first, playing, removed])
+        vm.play(playing, inScope: .search(query: "etude", results: [first, playing, removed]))
+        await vm.playbackTask?.value
+
+        library.setTracks([first, playing, added, unrelated])
+
+        XCTAssertEqual(vm.currentScope, .search(query: "etude", results: [first, playing, added]))
+        XCTAssertEqual(vm.currentTrack, playing)
+        XCTAssertEqual(engine.loadedURLs, [playing.url])
+
+        vm.next()
+        await vm.playbackTask?.value
+        XCTAssertEqual(vm.currentTrack, added)
+    }
+
+    func testLibraryReloadWithNoSearchMatchesFallsBackToFreshLibrary() async {
+        let playing = TestTrack.make(index: 1, title: "Etude")
+        let first = TestTrack.make(index: 2, title: "Overture")
+        let second = TestTrack.make(index: 3, title: "Interlude")
+        let (vm, engine, library, _) = makeViewModel(tracks: [playing])
+        vm.play(playing, inScope: .search(query: "etude", results: [playing]))
+        await vm.playbackTask?.value
+
+        library.setTracks([first, second])
+
+        XCTAssertEqual(vm.currentScope, .all)
+        XCTAssertEqual(vm.currentTrack, playing)
+        XCTAssertEqual(engine.loadedURLs, [playing.url])
+
+        vm.next()
+        await vm.playbackTask?.value
+        XCTAssertEqual(vm.currentTrack, second)
+    }
+
+    func testLibraryReloadRebuildsFavoritesAndRecentScopes() async {
+        let playing = TestTrack.make(index: 1)
+        let removed = TestTrack.make(index: 2)
+        let unrelated = TestTrack.make(index: 3)
+        let added = TestTrack.make(index: 4)
+        let references = [playing, removed, added].map(\.savedReference)
+        let state = PersistenceStore.State(favorites: Set(references), recentlyPlayed: references)
+
+        for scope in [PlaybackScope.favorites, .recent] {
+            let (vm, engine, library, _) = makeViewModel(tracks: [playing, removed, unrelated], initialState: state)
+            vm.play(playing, inScope: scope)
+            await vm.playbackTask?.value
+
+            library.setTracks([playing, unrelated, added])
+
+            XCTAssertEqual(vm.currentScope, scope)
+            XCTAssertEqual(engine.loadedURLs, [playing.url])
+
+            vm.next()
+            await vm.playbackTask?.value
+            XCTAssertEqual(vm.currentTrack, added)
+        }
     }
 
     func testLegacyPlayWithoutScopeUsesAll() async {

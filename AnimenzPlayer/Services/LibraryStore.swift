@@ -1,26 +1,37 @@
 import Foundation
 import Combine
 
-/// Owns the set of tracks available to the player. Currently only scans the
-/// app's bundled `Music/` folder (or bundle root as a fallback), matching the
-/// bundle layout. Discovery is flat and does not read `music_list.txt`.
+/// Owns the Music tracks available to the player. The default source is the
+/// app bundle. A runtime catalog can supply Music from app-owned storage.
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var tracks: [Track] = []
 
     private let fileManager: FileManager
+    private let runtimeLibrary: RuntimeLibrary?
     private let audioExtensions: Set<String> = [
         "m4a", "mp3", "aac", "wav", "flac", "aiff", "caf",
     ]
 
-    init(autoload: Bool = true, fileManager: FileManager = .default) {
+    init(autoload: Bool = true, fileManager: FileManager = .default, runtimeLibrary: RuntimeLibrary? = nil) {
         self.fileManager = fileManager
+        self.runtimeLibrary = runtimeLibrary
         if autoload { reload() }
     }
 
-    /// Re-scan the bundle without re-creating the store.
+    /// Publish a fresh snapshot after a successful scan.
     func reload() {
-        tracks = discoverTracks()
+        guard let runtimeLibrary else {
+            tracks = discoverBundledTracks()
+            return
+        }
+        do {
+            tracks = try runtimeLibrary.scan().music
+                .map(Track.init(runtimeItem:))
+                .sorted { $0.index < $1.index }
+        } catch {
+            PlaybackDiagnostics.record("library.scan_failed", PlaybackDiagnostics.errorFields(error))
+        }
     }
 
     /// For tests: inject a known list without touching the filesystem.
@@ -30,7 +41,7 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Private
 
-    private func discoverTracks() -> [Track] {
+    private func discoverBundledTracks() -> [Track] {
         var audioURLs: [URL] = []
 
         // Preferred: a folder reference called "Music" inside the bundle.

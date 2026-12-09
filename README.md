@@ -27,7 +27,7 @@ Background audio is already configured through `UIBackgroundModes = [audio]` in 
 
 - Play, pause, seek, shuffle, and repeat off / all / one.
 - Favorites and the 50 most recently played tracks, available through the list filter.
-- Last-played track and position, shuffle, repeat mode, favorites, history, and search scope saved across launches.
+- Last-played track, per-track positions, shuffle, repeat mode, favorites, history, and search scope saved across launches.
 - Sleep timer for 5, 15, 30, or 60 minutes, or until the current track ends. End-of-track expiration takes precedence over repeat mode.
 - System Now Playing information and remote playback commands; iOS interruption handling and haptics.
 - Search by title, show name, curated alias, acronym, or out-of-order words.

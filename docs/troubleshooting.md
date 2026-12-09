@@ -83,6 +83,6 @@ Ambient artwork follows the active search scope and its `themedBackgroundsEnable
 
 ## Saved position or preferences are lost
 
-State lives at Application Support / `<bundle-id>` / `player-state.versioned.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base. `player-state.json` is the legacy file retained by the migration.
+State lives at Application Support / `<bundle-id>` / `player-state.v2.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base. Migration reads and retains the earlier `player-state.versioned.json` and `player-state.json` files.
 
-If preferences or resume state look reset, inspect local diagnostics for a saved-state read failure. The app preserves unreadable, malformed, and unsupported files and keeps changes in memory for that session. Copy both files before investigating. A forced termination can lose recent progress since the last flush.
+If preferences or resume state look reset, inspect local diagnostics for a saved-state read failure. The app preserves unreadable, malformed, and unsupported files and keeps changes in memory for that session. Copy the state files before investigating. A forced termination can lose recent progress since the last flush.

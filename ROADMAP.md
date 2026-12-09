@@ -201,7 +201,13 @@ Turn the app from a player for a bundled music library into a player for two par
   - The Maintainer's existing music library, favorites, and history from the current build carry over intact, proven with a fixture test.
   - Existing music behavior tests pass unchanged or are deliberately updated.
 - **Depends on:** F4, F5
-- **Lead:** Tech Lead · **Status:** Ready · The *Irreversible change* checkpoint applies to migrating existing data.
+- **Lead:** Tech Lead · **Status:** In progress. The catalog, Music reload path, bundled copy, and per-item positions pass synthetic fixture tests. The app still opens bundled Music by default. Runtime activation, Lecture browsing and completion status, and manual playback checks remain.
+
+#### C1 migration checkpoint
+
+The Maintainer approved implementation and verification with synthetic fixtures on 2026-12-08. The first migration-capable release needs to retain bundled Music so it can copy the tracks and artwork into app-owned storage after an in-place upgrade. Keep each track's exact bundled filename reference so favorites, recent history, and the resume track still resolve. Publish only complete copies, retain source files, and make interrupted copies safe to retry without duplicating tracks or restoring tracks the listener later removes.
+
+Carry the saved resume position into per-item progress and preserve the previous state files. Fixture checks cover legacy and version 1 data, relocated app bundles, unresolved references, interrupted copies and writes, retries, and removal after migration. Approval for this work covers temporary fixture storage. An upgrade on the Maintainer's devices remains a separate step.
 
 ### C2 The iPhone sees what the Mac downloaded
 
@@ -377,3 +383,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's waiver of F7's Mac and iPhone in-place upgrade checks, including the iPhone reinstall after expiration. The checks count as passed for F7. · Both signed builds were verified with the actual library. The skipped device checks leave saved-state preservation on the Maintainer's installations unverified. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md#f7-device-verification-waiver).
 - 2026-12-08 · Tech Lead · Completed F7 and reached the Foundation checkpoint. · [Handoff 0007](docs/handoffs/0007-release-display-review.md) records the Mac and iPhone captures, signed iPhone bundle inspection, and both full test suites. The device-upgrade waiver carries forward.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's approval of the Foundation checkpoint. · F1–F7 were complete and F8 was deferred. The approval clears the Foundation merge gate. C1 is the next library goal, with existing-data migration subject to the Irreversible change checkpoint.
+- 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for C1 implementation and verification with synthetic fixtures. · The [C1 migration checkpoint](#c1-migration-checkpoint) describes source and saved-state preservation. An upgrade on the Maintainer's devices remains a separate step.

@@ -201,7 +201,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - The Maintainer's existing music library, favorites, and history from the current build carry over intact, proven with a fixture test.
   - Existing music behavior tests pass unchanged or are deliberately updated.
 - **Depends on:** F4, F5
-- **Lead:** Tech Lead · **Status:** In progress. Runtime activation, Music migration, ordered Lecture browsing, and lecture playback state pass both platform suites. A runtime-installed fixture played on Mac without rebuilding. Capture and review of the interface are tracked in [handoff 0008](docs/handoffs/0008-runtime-library-review.md).
+- **Lead:** Tech Lead · **Status:** In progress. Runtime activation, Music migration, ordered Lecture browsing, and lecture playback state pass both platform suites. A runtime-installed fixture played on Mac without rebuilding. iPhone interactions are verified. Mac foreground checks and screenshots remain open because the test window could not receive input or be captured in isolation. See [handoff 0008](docs/handoffs/0008-runtime-library-review.md).
 
 #### C1 migration checkpoint
 

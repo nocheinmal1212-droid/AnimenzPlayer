@@ -2,7 +2,7 @@
 
 - **From → To:** Tech Lead → Design Owner
 - **Goals:** C1, U1
-- **Status:** Open (2026-12-09, runtime library ready for design review)
+- **Status:** Open (2026-12-09, iPhone captures ready and Mac captures pending)
 
 ## Context
 
@@ -20,6 +20,7 @@ Music and Lectures now share the local catalog. Music keeps show aliases, search
 - A silent WAV installed into an open macOS library appeared immediately and advanced through the real playback engine. Removing it refreshed the catalog without rebuilding.
 - The migration fixtures cover copied Music and artwork, retained favorites and history, interrupted copies and retries, and the existing saved-state formats. A first upgrade of the Maintainer's installations remains a separate checkpoint.
 - On iPhone 17 Pro with iOS 26.5, an `AOT` result was playable with the search keyboard and player visible. Clearing the query kept the playback scope and the scope chip cleared it. Lecture checks covered search recovery, course order, play and Next from filtered results, and the transition to Finished at the end.
+- On Mac, a fixture launch exposed the collection toolbar, Music, and the ordered Lecture sections with status labels in the accessibility tree. Another foreground window intercepted pointer input and the session lacked permission to capture the app window by itself. Pointer, shortcut, and scope hit-testing checks and app-only screenshots remain open.
 
 ## Done when
 

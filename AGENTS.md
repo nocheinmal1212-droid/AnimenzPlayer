@@ -111,6 +111,7 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Format and lint | Use `./scripts/swift-style.sh format` to format and `./scripts/swift-style.sh check` to verify with Xcode's bundled formatter. |
 | Product | A personal player for two parallel collections: Music and Lectures. Content is downloaded from YouTube in the Mac app (roadmap Phase 2). The app is being renamed (roadmap goal C5); until then it is "Animenz Player". |
 | Library today | Music only, local, in `AnimenzPlayer/Music/` (ignored by Git), bundled at build time, scanned flat. Tests do not need it. Roadmap goal C1 replaces this with a runtime library. |
+| Mac-to-iPhone transfer | C2 uses Bonjour discovery and authenticated TLS with Network.framework, with a foreground pull on iPhone. See [handoff 0004](docs/handoffs/0004-transfer-and-downloader.md#c2-decision). |
 | Downloader | To be recorded by roadmap goal C3: how it is supplied, how it is updated, and how it fits the sandbox. |
 | Asset catalog | A clean checkout builds without an asset catalog. The optional local `AnimenzPlayer/Assets.xcassets/` remains ignored by Git alongside bundled music and private artwork. C5 adds the shared app icon and accent color. |
 | Further reading | [README](README.md), [architecture](docs/architecture.md), [troubleshooting](docs/troubleshooting.md), [contributing](CONTRIBUTING.md) |

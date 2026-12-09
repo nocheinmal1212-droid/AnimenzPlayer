@@ -148,7 +148,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - A future format change has a documented, tested path.
   - A decoding failure is visible in diagnostics instead of silently wiping data.
 - **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** Ready · The *Irreversible change* checkpoint applies if the stored format changes.
+- **Lead:** Tech Lead · **Status:** In progress (Maintainer approved fixture-based implementation of the migration in [handoff 0005](docs/handoffs/0005-foundation-decisions.md))
 
 ### F6 Supported platforms match intent
 
@@ -168,8 +168,8 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - Reinstalling over an expired iPhone build keeps the library and saved state.
   - The Maintainer can see when the current iPhone install will expire before it does.
   - Until C1 lands, the routine also covers today's bundled music.
-- **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** Ready
+- **Depends on:** F1 for the release routine, F5 for preservation checks on the Maintainer's devices.
+- **Lead:** Tech Lead · **Status:** In progress ([release routine](docs/releasing.md), signed packaging verified on both platforms with synthetic audio, device confirmation and release display guidance pending)
 
 ### F8 The compiler checks concurrency safety
 
@@ -370,3 +370,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Design Owner · Created roadmap (Phases 0–4) and marked P0.1 Done. · Initial plan, agreed with the Maintainer: personal app, iOS and macOS first-class, visionOS dropped, default revision and checkpoint rules.
 - 2026-12-08 · Design Owner · Product change. Added Phase 2 (C1–C5: two parallel collections, Mac-to-iPhone library, YouTube download in the Mac app, lecture listening controls, new name and icon). Renumbered features to Phase 4 and sustain to Phase 5. Rewrote the north star, principles, and non-goals. Named checkpoints instead of lettering them, and added the *Name* and *Core usable* checkpoints. Superseded U6 with C5. Updated U1–U5 and the candidate pool for lectures. Added lecture context to F4, F5, and F7 without changing their intent. · Maintainer decision: the app becomes a personal player for music plus downloaded lectures (for example MIT OpenCourseWare). Music stays. Downloading happens in the Mac app only, from YouTube only, audio only. Transcription is optional.
 - 2026-12-08 · Design Owner · Added free-signing constraints: F7 now covers the weekly iPhone reinstall, keeping data intact, and seeing when the install expires. C2 is limited to Personal Team capabilities (no iCloud) and promoted to Ready, since its transport question is answered. Updated the state-sync candidate. · The Maintainer uses a free Apple developer account (Personal Team). Apple's terms for it: iOS provisioning expires after 7 days, at most 3 apps per device, and no iCloud or push capabilities.
+- 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for F5 implementation with synthetic fixtures. F7 device verification follows F5. · Existing favorites, history, and resume records store absolute paths and can become unresolved when an app replacement moves the bundled files. The approved design keeps the original file intact and stages new state separately. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md).

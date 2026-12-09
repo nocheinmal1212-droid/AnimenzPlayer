@@ -2,7 +2,7 @@
 
 - **From → To:** Design Owner → Tech Lead
 - **Goals:** Phase 2 (C1–C5); notes on F4, F5, F7
-- **Status:** Open
+- **Status:** Answered (2026-12-08, [0004](0004-transfer-and-downloader.md) records the transport choice and downloader risks)
 
 Number 0002 is reserved for the Tech Lead's reply to [0001](0001-kickoff.md).
 

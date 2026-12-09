@@ -243,7 +243,7 @@ Carry the saved resume position into per-item progress and preserve the previous
 
 - **Outcome:** Lectures get controls made for long listening:
   - **Skip:** back and forward by adjustable intervals, set independently, both 15 seconds by default.
-  - **Speed:** 0.5× to 3× with natural pitch. One global speed that each course can override.
+  - **Speed:** 0.5× to 3× in 0.1× steps with natural pitch. One global speed that each course can override.
   - **Everywhere:** the same skip and speed work from the app, the lock screen and Control Center, headphones, and the Mac's keyboard and media keys.
   - **Resume and continue:** lectures resume where they left off, and finishing one can continue to the next in its course.
 - **Why:** Precise position and speed control is the main reason to listen to lectures here rather than elsewhere.
@@ -253,7 +253,7 @@ Carry the saved resume position into per-item progress and preserve the previous
   - The interval and speed logic has tests.
 - **Note:** Whether Music also shows skip and speed controls is a U1 decision. Until then they are hidden for Music.
 - **Depends on:** C1, F4
-- **Lead:** Tech Lead · **Status:** Ready
+- **Lead:** Tech Lead · **Status:** In progress. The lecture speed picker, global default, course overrides, and system rate command are implemented. Adjustable skips and verification on physical system control surfaces remain. See [handoff 0013](docs/handoffs/0013-lecture-speed-review.md).
 
 ### C5 A name and icon that fit the app
 
@@ -389,4 +389,5 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-09 · Tech Lead · Added C2 discovery and authenticated pairing. · The local smoke check verified Bonjour discovery, rejection of a different certificate pin before request delivery, pairing, authentication, and revocation. Foreground media transfer and physical iPhone verification remain part of C2.
 - 2026-12-09 · Tech Lead · Implemented the C2 foreground media pull and reached the device verification checkpoint. · The local smoke transferred synthetic Music, an ordered lecture course, and artwork over the authenticated connection. The copied audio opened with sharing stopped. The Maintainer's in-place upgrade requires separate approval. See [handoff 0011](docs/handoffs/0011-foreground-transfer-review.md).
 - 2026-12-09 · Tech Lead · Recorded the Maintainer's approval of the first in-place upgrade and launch on Mac and iPhone for inspection. · The older Mac app was still writing the legacy state after version 1 had been created. First migration into version 2 uses that newer legacy save and retains both source files.
+- 2026-12-09 · Tech Lead · Started C4 and recorded the Maintainer's approval of 0.1× lecture speed steps. · The resulting range includes 1.4×. Both platform suites passed with coverage for course overrides, relaunch, and paused speed changes.
 - 2026-12-09 · Tech Lead · Fixed the iPhone Music display glitch reported during C2 inspection. · Matched simulator captures show the player background covering the bottom safe area where a track row used to appear. See [handoff 0012](docs/handoffs/0012-iphone-player-background.md).

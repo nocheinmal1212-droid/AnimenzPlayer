@@ -44,7 +44,12 @@ struct AnimenzPlayerApp: App {
                 AnimenzPlayerApp.isTestHost
                 ? LibraryStore(autoload: false)
                 : LibraryStore(libraryRoot: libraryRoot, bundledLecturesRoot: bundledLecturesRoot)
-            player = PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
+            player = PlayerViewModel(
+                library: library,
+                engine: AVPlayerEngine(),
+                persistence: PersistenceStore(fileURL: stateURL),
+                lectureSpeedDefaults: AnimenzPlayerApp.isTestHost ? nil : .standard
+            )
             transferPairing = TransferPairing(library: library)
         }
     }
@@ -120,6 +125,8 @@ private struct ReleaseAboutCommands: Commands {
 /// | Play / Pause        | Space      |
 /// | Next track          | ⌥⌘ →       |
 /// | Previous track      | ⌥⌘ ←       |
+/// | Faster lecture      | ⌥⌘ ↑       |
+/// | Slower lecture      | ⌥⌘ ↓       |
 /// | Shuffle             | ⇧⌘ S       |
 /// | Cycle repeat mode   | ⇧⌘ R       |
 /// | Toggle favorite     | ⇧⌘ L       |
@@ -154,6 +161,14 @@ struct PlaybackCommands: Commands {
 
             Button("Previous Track") { player.previous(source: "menu_or_keyboard") }
                 .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
+
+            Button("Increase Lecture Speed") { player.stepLectureSpeed(by: 1) }
+                .keyboardShortcut(.upArrow, modifiers: [.option, .command])
+                .disabled(!player.isPlayingLecture || player.playbackRate == LecturePlaybackSpeed.options.last)
+
+            Button("Decrease Lecture Speed") { player.stepLectureSpeed(by: -1) }
+                .keyboardShortcut(.downArrow, modifiers: [.option, .command])
+                .disabled(!player.isPlayingLecture || player.playbackRate == LecturePlaybackSpeed.options.first)
 
             Divider()
 

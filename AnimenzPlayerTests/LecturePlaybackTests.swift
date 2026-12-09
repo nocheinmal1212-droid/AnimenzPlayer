@@ -83,6 +83,95 @@ final class LecturePlaybackTests: XCTestCase {
         XCTAssertEqual(player.lectureStatus(for: last), .finished)
     }
 
+    func testLectureSpeedAppliesCourseOverridesAndResetsForMusic() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let course = try installCourse(in: fixture)
+        let otherID = UUID()
+        try fixture.installLecture("Other Lecture", position: 1, courseID: otherID)
+        let otherCourse = try XCTUnwrap(fixture.library.courses.first { $0.id == otherID })
+        let other = try XCTUnwrap(otherCourse.tracks.first)
+        let musicID = UUID()
+        try fixture.library.install(
+            id: musicID,
+            manifest: .init(
+                version: 1, collection: .music, title: "Music", audio: "audio.m4a", artwork: nil, course: nil, bundledFilename: nil),
+            audioURL: fixture.media
+        )
+        let music = try XCTUnwrap(fixture.library.tracks.first)
+        let (player, engine) = makePlayer(fixture)
+
+        player.setLectureDefaultSpeed(1.2)
+        player.playLecture(course.tracks[0], in: course)
+        await player.playbackTask?.value
+        XCTAssertEqual(player.playbackRate, 1.2)
+        XCTAssertEqual(engine.playbackRates, [1.2])
+
+        player.togglePlayPause()
+        let playCount = engine.playCallCount
+        player.setCurrentLectureSpeedOverride(Double(Float(1.4)))
+        player.setCurrentLectureSpeedOverride(1.45)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(engine.playCallCount, playCount)
+        XCTAssertEqual(player.currentLectureSpeedOverride, 1.4)
+        XCTAssertEqual(engine.playbackRates.last, 1.4)
+
+        player.setLectureDefaultSpeed(1.6)
+        XCTAssertEqual(player.playbackRate, 1.4)
+        player.next()
+        await player.playbackTask?.value
+        XCTAssertEqual(player.playbackRate, 1.4)
+        player.setCurrentLectureSpeedOverride(nil)
+        XCTAssertEqual(player.playbackRate, 1.6)
+        player.setCurrentLectureSpeedOverride(1.4)
+
+        player.playLecture(other, in: otherCourse)
+        await player.playbackTask?.value
+        XCTAssertNil(player.currentLectureSpeedOverride)
+        XCTAssertEqual(player.playbackRate, 1.6)
+
+        player.play(music)
+        await player.playbackTask?.value
+        XCTAssertEqual(player.playbackRate, 1.0)
+        XCTAssertEqual(engine.playbackRates, [1.2, 1.4, 1.6, 1.4, 1.6, 1.0])
+    }
+
+    func testLectureSpeedPreferencesAndPausedRateSurviveRelaunch() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let suite = "lecture-speed-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let course = try installCourse(in: fixture)
+        let first = try XCTUnwrap(course.tracks.first)
+        let (player, _) = makePlayer(fixture, lectureSpeedDefaults: defaults)
+
+        XCTAssertEqual(player.lectureDefaultSpeed, 1.0)
+        player.setLectureDefaultSpeed(3.0)
+        player.setLectureDefaultSpeed(Double.infinity)
+        player.playLecture(first, in: course)
+        await player.playbackTask?.value
+        player.setCurrentLectureSpeedOverride(0.5)
+        player.flushPendingState()
+
+        let reopenedDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let (restored, restoredEngine) = makePlayer(fixture, lectureSpeedDefaults: reopenedDefaults)
+        await restored.playbackTask?.value
+        XCTAssertEqual(restored.currentTrack, first)
+        XCTAssertEqual(restored.lectureDefaultSpeed, 3.0)
+        XCTAssertEqual(restored.currentLectureSpeedOverride, 0.5)
+        XCTAssertEqual(restored.playbackRate, 0.5)
+        XCTAssertEqual(restoredEngine.playbackRates, [0.5])
+        XCTAssertEqual(restoredEngine.playCallCount, 0)
+        restored.setCurrentLectureSpeedOverride(nil)
+        XCTAssertEqual(restoredEngine.playbackRates.last, 3.0)
+
+        let (reopened, _) = makePlayer(fixture, lectureSpeedDefaults: defaults)
+        await reopened.playbackTask?.value
+        XCTAssertNil(reopened.currentLectureSpeedOverride)
+        XCTAssertEqual(reopened.playbackRate, 3.0)
+    }
+
     private struct Fixture {
         let directory: URL
         let state: URL
@@ -127,9 +216,12 @@ final class LecturePlaybackTests: XCTestCase {
         return try XCTUnwrap(fixture.library.courses.first)
     }
 
-    private func makePlayer(_ fixture: Fixture) -> (PlayerViewModel, MockPlaybackEngine) {
+    private func makePlayer(_ fixture: Fixture, lectureSpeedDefaults: UserDefaults? = nil) -> (PlayerViewModel, MockPlaybackEngine) {
         let engine = MockPlaybackEngine()
         let persistence = PersistenceStore(fileURL: fixture.state)
-        return (PlayerViewModel(library: fixture.library, engine: engine, persistence: persistence), engine)
+        return (
+            PlayerViewModel(library: fixture.library, engine: engine, persistence: persistence, lectureSpeedDefaults: lectureSpeedDefaults),
+            engine
+        )
     }
 }

@@ -10,6 +10,7 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var currentTrack: Track?
     @Published private(set) var isPlaying: Bool = false
     @Published private(set) var duration: Double = 0
+    @Published private(set) var playbackRate = LecturePlaybackSpeed.normal
     @Published var currentError: PlayerError?
 
     @Published var isShuffled: Bool = false {
@@ -49,6 +50,10 @@ final class PlayerViewModel: ObservableObject {
 
     var favorites: Set<URL> { Set(favoriteTracks.map(\.url)) }
     var recentlyPlayed: [URL] { recentlyPlayedTracks.map(\.url) }
+    var lectureDefaultSpeed: Double { lectureSpeeds.defaultSpeed }
+    var currentLectureSpeedOverride: Double? {
+        currentTrack?.courseID.flatMap(lectureSpeeds.override(for:))
+    }
 
     /// Exposed so views can observe the countdown / start / stop.
     let sleepTimer: SleepTimer
@@ -68,6 +73,7 @@ final class PlayerViewModel: ObservableObject {
     private let session: PlaybackSessionStore
     private let listeningState: LibraryListeningState
     private let nowPlaying: NowPlayingController
+    @Published private var lectureSpeeds: LectureSpeedPreferences
     private var queue = PlayQueue()
 
     private var cancellables: Set<AnyCancellable> = []
@@ -87,7 +93,8 @@ final class PlayerViewModel: ObservableObject {
         engine: PlaybackEngine,
         persistence: PersistenceStore,
         nowPlaying: NowPlayingController,
-        sleepTimer: SleepTimer
+        sleepTimer: SleepTimer,
+        lectureSpeedDefaults: UserDefaults? = nil
     ) {
         self.library = library
         self.engine = engine
@@ -95,6 +102,7 @@ final class PlayerViewModel: ObservableObject {
         self.listeningState = LibraryListeningState(persistence: persistence)
         self.nowPlaying = nowPlaying
         self.sleepTimer = sleepTimer
+        self.lectureSpeeds = LectureSpeedPreferences(defaults: lectureSpeedDefaults)
 
         bindEngine()
         bindLibrary()
@@ -103,6 +111,7 @@ final class PlayerViewModel: ObservableObject {
             track: $currentTrack,
             isPlaying: $isPlaying,
             progress: progressModel.$progress,
+            playbackRate: $playbackRate,
             currentMetadata: { [weak self] in
                 guard let self else { return nil }
                 return (self.currentTrack?.id, self.duration)
@@ -122,7 +131,8 @@ final class PlayerViewModel: ObservableObject {
             engine: AVPlayerEngine(),
             persistence: PersistenceStore(),
             nowPlaying: NowPlayingController(),
-            sleepTimer: SleepTimer()
+            sleepTimer: SleepTimer(),
+            lectureSpeedDefaults: .standard
         )
     }
 
@@ -132,14 +142,16 @@ final class PlayerViewModel: ObservableObject {
     convenience init(
         library: LibraryStore,
         engine: PlaybackEngine,
-        persistence: PersistenceStore
+        persistence: PersistenceStore,
+        lectureSpeedDefaults: UserDefaults? = nil
     ) {
         self.init(
             library: library,
             engine: engine,
             persistence: persistence,
             nowPlaying: NowPlayingController(),
-            sleepTimer: SleepTimer()
+            sleepTimer: SleepTimer(),
+            lectureSpeedDefaults: lectureSpeedDefaults
         )
     }
 
@@ -209,6 +221,35 @@ final class PlayerViewModel: ObservableObject {
     }
 
     // MARK: - Preferences and timer intents
+
+    func setLectureDefaultSpeed(_ speed: Double) {
+        guard let speed = LecturePlaybackSpeed.validated(speed), speed != lectureDefaultSpeed else { return }
+        lectureSpeeds.setDefault(speed)
+        updatePlaybackRate()
+    }
+
+    func setCurrentLectureSpeedOverride(_ speed: Double?) {
+        guard let courseID = currentTrack?.courseID else { return }
+        let validatedSpeed = speed.flatMap(LecturePlaybackSpeed.validated)
+        guard speed == nil || validatedSpeed != nil, validatedSpeed != currentLectureSpeedOverride else { return }
+        lectureSpeeds.setOverride(validatedSpeed, for: courseID)
+        updatePlaybackRate()
+    }
+
+    #if os(macOS)
+    func stepLectureSpeed(by step: Int) {
+        let options = LecturePlaybackSpeed.options
+        guard isPlayingLecture, let index = options.firstIndex(of: playbackRate), options.indices.contains(index + step) else { return }
+        setCurrentLectureSpeedOverride(options[index + step])
+    }
+    #endif
+
+    private func updatePlaybackRate() {
+        let rate = isPlayingLecture ? currentLectureSpeedOverride ?? lectureDefaultSpeed : LecturePlaybackSpeed.normal
+        guard rate != playbackRate else { return }
+        engine.setPlaybackRate(rate)
+        playbackRate = rate
+    }
 
     /// Cycle repeat mode: off → all → one → off.
     func cycleRepeatMode() {
@@ -351,6 +392,7 @@ final class PlayerViewModel: ObservableObject {
             case .next: self.next(source: "remote")
             case .previous: self.previous(source: "remote")
             case .seek(let t): self.seek(to: t, source: "remote")
+            case .changePlaybackRate(let rate): self.setCurrentLectureSpeedOverride(rate)
             }
         }
 
@@ -450,7 +492,7 @@ final class PlayerViewModel: ObservableObject {
                 guard !Task.isCancelled, self?.playbackRequest == revision else { return }
                 await MainActor.run {
                     guard let self else { return }
-                    self.currentTrack = track
+                    self.commitTrack(track)
                     self.progress = position
                     if self.shouldAutoplay { engine.play() }
                     self.logContext("restore.completed", ["request": request])
@@ -522,6 +564,12 @@ final class PlayerViewModel: ObservableObject {
 
     // MARK: - Playback helper
 
+    private func commitTrack(_ track: Track) {
+        currentTrack = track
+        updatePlaybackRate()
+        nowPlaying.setLecturePlaybackRateCommandEnabled(track.courseID != nil)
+    }
+
     private func startPlayback(_ track: Track) {
         if playbackTask == nil, let currentTrack, currentTrack != lectureAtEnd {
             session.saveTrack(currentTrack, position: engine.currentTime)
@@ -557,7 +605,7 @@ final class PlayerViewModel: ObservableObject {
             }
             logContext("coordinator.load_returned", context)
             lectureAtEnd = nil
-            currentTrack = track
+            commitTrack(track)
             progress = position
             session.saveTrack(track, position: position)
             if track.courseID == nil { listeningState.recordPlay(track) }

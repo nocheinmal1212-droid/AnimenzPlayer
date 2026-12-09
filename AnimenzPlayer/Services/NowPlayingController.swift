@@ -18,6 +18,7 @@ enum NowPlayingIntent: Equatable {
     case next
     case previous
     case seek(Double)
+    case changePlaybackRate(Double)
 }
 
 /// Intents emitted by `AVAudioSession` interruptions on iOS. On macOS
@@ -47,6 +48,10 @@ final class NowPlayingController {
     private var observerTokens: [NSObjectProtocol] = []
     private var commandTargets: [(MPRemoteCommand, Any)] = []
     private var playbackObservations: Set<AnyCancellable> = []
+    private var artworkTask: Task<Void, Never>?
+    private var isPlaying = false
+    private var elapsedTime: Double = 0
+    private var playbackRate: Double = 1
 
     init() {
         registerCommands()
@@ -56,6 +61,7 @@ final class NowPlayingController {
     }
 
     deinit {
+        artworkTask?.cancel()
         // Detach remote-command targets so they don't retain us after
         // teardown. (`commandTargets` holds the opaque tokens returned by
         // `addTarget`; re-invoking removeTarget on the matching command
@@ -74,36 +80,46 @@ final class NowPlayingController {
         track: Published<Track?>.Publisher,
         isPlaying: Published<Bool>.Publisher,
         progress: Published<Double>.Publisher,
+        playbackRate: Published<Double>.Publisher,
         currentMetadata: @escaping () -> (trackID: Track.ID?, duration: Double)?
     ) {
-        // The engine reports at 4 Hz. System controls need at most 1 Hz.
-        Publishers.CombineLatest(isPlaying, progress)
+        // Keep the latest time for immediate play, pause, and rate changes.
+        // The engine reports at 4 Hz, so throttle time-only updates.
+        progress
+            .handleEvents(receiveOutput: { [weak self] time in self?.elapsedTime = time })
             .throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)
-            .sink { [weak self] playing, time in
-                self?.updatePlaybackState(isPlaying: playing, elapsedTime: time, rate: playing ? 1.0 : 0.0)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.publish(self.info.nowPlayingInfo)
+            }
+            .store(in: &playbackObservations)
+
+        Publishers.CombineLatest(isPlaying.removeDuplicates(), playbackRate.removeDuplicates())
+            .sink { [weak self] playing, rate in
+                guard let self else { return }
+                self.isPlaying = playing
+                self.playbackRate = rate
+                self.publish(self.info.nowPlayingInfo)
             }
             .store(in: &playbackObservations)
 
         track.removeDuplicates()
             .sink { [weak self] track in
-                Task { [weak self] in
-                    guard let self else { return }
-                    guard let track else {
-                        self.update(track: nil, artwork: nil, duration: 0)
-                        return
-                    }
-                    let artwork = await ArtworkCache.image(for: track, size: .full)
-                    // A newer selection can arrive while artwork loads.
-                    guard let metadata = currentMetadata(), metadata.trackID == track.id else { return }
-                    self.update(track: track, artwork: artwork, duration: metadata.duration)
+                guard let self else { return }
+                self.artworkTask?.cancel()
+                self.artworkTask = Task { [weak self] in
+                    guard !Task.isCancelled, let metadata = currentMetadata(), metadata.trackID == track?.id else { return }
+                    self?.update(track: track, artwork: nil, duration: metadata.duration)
+                    guard let track, let artwork = await ArtworkCache.image(for: track, size: .full),
+                        !Task.isCancelled, let metadata = currentMetadata(), metadata.trackID == track.id
+                    else { return }
+                    self?.update(track: track, artwork: artwork, duration: metadata.duration)
                 }
             }
             .store(in: &playbackObservations)
     }
 
-    /// Pushes the current track's metadata into Now Playing. Call on every
-    /// track change.
-    func update(track: Track?, artwork: PlatformImage?, duration: Double) {
+    private func update(track: Track?, artwork: PlatformImage?, duration: Double) {
         guard let track else {
             info.nowPlayingInfo = nil
             info.playbackState = .stopped
@@ -127,19 +143,23 @@ final class NowPlayingController {
             dict[MPMediaItemPropertyArtwork] = mpArtwork
         }
 
-        info.nowPlayingInfo = dict
+        publish(dict)
     }
 
-    /// Updates elapsed time and transport state while preserving track metadata.
-    func updatePlaybackState(isPlaying: Bool, elapsedTime: Double, rate: Double) {
-        var dict = info.nowPlayingInfo ?? [:]
+    private func publish(_ metadata: [String: Any]?) {
+        guard var dict = metadata else { return }
         dict[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedTime
-        dict[MPNowPlayingInfoPropertyPlaybackRate] = rate
+        dict[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? playbackRate : 0
+        dict[MPNowPlayingInfoPropertyDefaultPlaybackRate] = playbackRate
         info.nowPlayingInfo = dict
         info.playbackState = isPlaying ? .playing : .paused
     }
 
     // MARK: - Remote commands
+
+    func setLecturePlaybackRateCommandEnabled(_ enabled: Bool) {
+        commands.changePlaybackRateCommand.isEnabled = enabled
+    }
 
     private func registerCommands() {
         // Toggle, rather than separate play/pause, because our UI is a
@@ -176,13 +196,29 @@ final class NowPlayingController {
             self?.onCommand?(.seek(ev.positionTime))
             return .success
         }
+
+        let rateCommand = commands.changePlaybackRateCommand
+        rateCommand.supportedPlaybackRates = LecturePlaybackSpeed.options.map { NSNumber(value: Float($0)) }
+        let changePlaybackRate: @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] event in
+            guard let event = event as? MPChangePlaybackRateCommandEvent,
+                let rate = LecturePlaybackSpeed.validated(Double(event.playbackRate))
+            else { return .commandFailed }
+            guard event.command.isEnabled else { return .noActionableNowPlayingItem }
+            Task { @MainActor [weak self] in
+                guard let self, self.commands.changePlaybackRateCommand.isEnabled else { return }
+                self.onCommand?(.changePlaybackRate(rate))
+            }
+            return .success
+        }
+        add(rateCommand, enabled: false, handler: changePlaybackRate)
     }
 
     private func add(
         _ command: MPRemoteCommand,
+        enabled: Bool = true,
         handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
     ) {
-        command.isEnabled = true
+        command.isEnabled = enabled
         let token = command.addTarget(handler: handler)
         commandTargets.append((command, token))
     }

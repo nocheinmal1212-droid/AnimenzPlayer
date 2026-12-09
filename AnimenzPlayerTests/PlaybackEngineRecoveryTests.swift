@@ -1,21 +1,53 @@
-#if os(macOS)
 import XCTest
 import AVFoundation
 @testable import AnimenzPlayer
 
+private func silentAudio(seconds: UInt32 = 1) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("Playback-\(UUID().uuidString).caf")
+    let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+    let frameCount = 44100 * seconds
+    let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount))
+    buffer.frameLength = frameCount
+    buffer.floatChannelData![0].initialize(repeating: 0, count: Int(frameCount))
+    let file = try AVAudioFile(forWriting: url, settings: format.settings)
+    try file.write(from: buffer)
+    return url
+}
+
+@MainActor
+final class PlaybackEngineRateTests: XCTestCase {
+    func testRateChangeLeavesPausedAudioPausedAndPersistsAcrossLoads() async throws {
+        let url = try silentAudio(seconds: 8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let player = AVPlayer()
+        player.isMuted = true
+        let engine = AVPlayerEngine(player: player)
+        defer { engine.stop() }
+        try await engine.load(url: url)
+
+        engine.setPlaybackRate(1.4)
+        XCTAssertEqual(player.defaultRate, Float(1.4))
+        XCTAssertEqual(player.rate, 0)
+        XCTAssertFalse(engine.isPlaying)
+
+        try await engine.load(url: url)
+        XCTAssertEqual(player.currentItem?.audioTimePitchAlgorithm, .timeDomain)
+        XCTAssertEqual(player.defaultRate, Float(1.4))
+        XCTAssertEqual(player.rate, 0)
+
+        engine.play()
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in player.timeControlStatus == .playing }, object: nil)
+        await fulfillment(of: [playing], timeout: 3)
+        XCTAssertEqual(player.rate, Float(1.4))
+
+        engine.setPlaybackRate(1.6)
+        XCTAssertEqual(player.rate, Float(1.6))
+    }
+}
+
+#if os(macOS)
 @MainActor
 final class PlaybackEngineRecoveryTests: XCTestCase {
-    private func silentAudio() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Recovery-\(UUID().uuidString).caf")
-        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
-        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100))
-        buffer.frameLength = 44100
-        buffer.floatChannelData![0].initialize(repeating: 0, count: 44100)
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        try file.write(from: buffer)
-        return url
-    }
-
     func testFailedToFinishStartsRecoveryWhileItemRemainsReady() async throws {
         let url = try silentAudio()
         defer { try? FileManager.default.removeItem(at: url) }

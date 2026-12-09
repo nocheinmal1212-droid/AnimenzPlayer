@@ -167,7 +167,7 @@ struct PlayerBarView: View {
         HStack(spacing: 0) {
             Group {
                 if player.isPlayingLecture {
-                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                    lectureSpeedMenu
                 } else {
                     shuffleButton
                 }
@@ -221,6 +221,27 @@ struct PlayerBarView: View {
             .frame(maxWidth: .infinity)
         }
         .font(.title2)
+    }
+
+    private var lectureSpeedMenu: some View {
+        let rate = LecturePlaybackSpeed.label(for: player.playbackRate)
+        return Menu {
+            LectureSpeedOptions(player: player)
+        } label: {
+            Text(verbatim: rate)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .menuOrder(.fixed)
+        .accessibilityLabel("Playback Speed")
+        .accessibilityValue(Text(verbatim: rate))
+        .accessibilityIdentifier("lecturePlaybackSpeed")
+        .help("Playback Speed")
     }
 
     private var shuffleButton: some View {

@@ -32,10 +32,10 @@ jobs:
         timeout-minutes: 5
         run: |
           simulator_udid=$(xcrun simctl list --json devices available | jq -er '
-            (.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] // [])
-            | map(select(.name == "iPhone 17 Pro"))
+            (.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-2"] // [])
+            | map(select(.name == "iPhone 16e"))
             | if length == 1 then .[0].udid
-              else error("Expected one iPhone 17 Pro with iOS 26.5") end
+              else error("Expected one iPhone 16e with iOS 26.2") end
           ')
           xcrun simctl bootstatus "$simulator_udid" -b
           printf 'simulator_udid=%s\n' "$simulator_udid" >> "$GITHUB_OUTPUT"

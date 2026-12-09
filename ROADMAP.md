@@ -201,7 +201,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - The Maintainer's existing music library, favorites, and history from the current build carry over intact, proven with a fixture test.
   - Existing music behavior tests pass unchanged or are deliberately updated.
 - **Depends on:** F4, F5
-- **Lead:** Tech Lead · **Status:** In progress. Runtime activation, Music migration, ordered Lecture browsing, and lecture playback state pass both platform suites. A runtime-installed fixture played on Mac without rebuilding. iPhone interactions are verified. Mac foreground checks and screenshots remain open because the test window could not receive input or be captured in isolation. See [handoff 0008](docs/handoffs/0008-runtime-library-review.md).
+- **Lead:** Tech Lead · **Status:** Done. A runtime-installed fixture played on Mac without rebuilding. Migration and per-item resume passed both platform suites. [Handoff 0008](docs/handoffs/0008-runtime-library-review.md) records the Mac and iPhone interaction checks and screenshots.
 
 #### C1 migration checkpoint
 
@@ -384,3 +384,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Completed F7 and reached the Foundation checkpoint. · [Handoff 0007](docs/handoffs/0007-release-display-review.md) records the Mac and iPhone captures, signed iPhone bundle inspection, and both full test suites. The device-upgrade waiver carries forward.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's approval of the Foundation checkpoint. · F1–F7 were complete and F8 was deferred. The approval clears the Foundation merge gate. C1 is the next library goal, with existing-data migration subject to the Irreversible change checkpoint.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for C1 implementation and verification with synthetic fixtures. · The [C1 migration checkpoint](#c1-migration-checkpoint) describes source and saved-state preservation. An upgrade on the Maintainer's devices remains a separate step.
+- 2026-12-09 · Tech Lead · Completed C1 verification with synthetic fixtures. · Foreground Mac checks passed for collection switching, lecture playback, scrubbing, and Music search scope and shortcuts. The Mac and iPhone review captures are in [handoff 0008](docs/handoffs/0008-runtime-library-review.md).

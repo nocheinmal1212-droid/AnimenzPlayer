@@ -71,6 +71,14 @@ The background follows the **active playback scope**, independently of the curre
 
 Lectures shows courses in the library and keeps each course's item order. Search matches course and lecture titles. Selecting a lecture starts within its course and resumes its saved position. Reaching the end marks it finished and resets its resume position for replay. Music's shuffle, repeat, favorites, and recent history stay with Music.
 
+## Device pairing
+
+1. With both devices on the same local network, open **Device Pairing** from the Mac toolbar and choose **Show Pairing Code**. Allow Local Network access if prompted.
+2. Open **Device Pairing** on the iPhone, allow Local Network access, select the Mac, and paste the full code from the Mac. Choose **Pair with Mac** within ten minutes.
+3. Use **Check Connection** on the iPhone to verify the saved pairing. On the Mac, **Revoke iPhone** withdraws access. **Forget Mac** clears the iPhone’s saved pairing.
+
+Pairing prepares the connection for the foreground library pull in [C2](ROADMAP.md#c2-the-iphone-sees-what-the-mac-downloaded). See [Device pairing troubleshooting](docs/troubleshooting.md#device-pairing) if the Mac is missing.
+
 ## Keyboard shortcuts on macOS
 
 These commands appear in the **Playback** menu.

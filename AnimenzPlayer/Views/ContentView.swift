@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var collection: LibraryCollection = .music
     @State private var musicSearchText = ""
     @State private var lectureSearchText = ""
+    @State private var showsTransferPairing = false
     #if os(iOS)
     @AppStorage("releaseExpiryReminderDismissedAt") private var reminderDismissedAt: Double?
     @State private var expiryDeadline: String?
@@ -126,7 +127,19 @@ struct ContentView: View {
                         filterPicker
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Device Pairing", systemImage: "link") {
+                        showsTransferPairing = true
+                    }
+                    .labelStyle(.iconOnly)
+                    #if os(macOS)
+                    .help("Device Pairing")
+                    #endif
+                }
             }
+        }
+        .sheet(isPresented: $showsTransferPairing) {
+            TransferPairingView()
         }
         .background {
             AmbientBackground(scope: player.isPlayingLecture ? .all : player.currentScope, library: player.tracks)
@@ -349,6 +362,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(TransferPairing())
         .environmentObject(
             PlayerViewModel(
                 library: LibraryStore(autoload: false),

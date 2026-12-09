@@ -7,6 +7,7 @@ import AppKit
 @main
 struct AnimenzPlayerApp: App {
     @StateObject private var player = AnimenzPlayerApp.makePlayer()
+    @StateObject private var transferPairing = TransferPairing()
 
     #if os(macOS)
     init() {
@@ -40,8 +41,12 @@ struct AnimenzPlayerApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(player)
+                .environmentObject(transferPairing)
                 #if os(macOS)
             .frame(minWidth: 500, minHeight: 600)
+            .task {
+                if !Self.isTestHost { transferPairing.restoreSharing() }
+            }
                 #endif
         }
         #if os(macOS)

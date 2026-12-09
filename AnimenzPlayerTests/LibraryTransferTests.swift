@@ -78,7 +78,7 @@ final class LibraryTransferTests: XCTestCase {
             let source = try mac.exportForTransfer(id: id)
             let damagedAudio = directory.appendingPathComponent("damaged.m4a")
             let damagedArtwork = directory.appendingPathComponent("damaged.jpg")
-            func assertRejected(audioURL: URL, artworkURL: URL?) throws {
+            @MainActor func assertRejected(audioURL: URL, artworkURL: URL?) throws {
                 XCTAssertThrowsError(try phone.receiveTransfer(source.descriptor, audioURL: audioURL, artworkURL: artworkURL)) {
                     XCTAssertEqual($0 as? RuntimeLibrary.TransferError, .damagedMedia)
                 }

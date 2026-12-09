@@ -65,6 +65,12 @@ If Music is missing during the first migration, inspect `Contents/Resources` ins
 
 The checked-in `AnimenzPlayer/Info.plist` already contains `UIBackgroundModes = [audio]`, and the project uses that plist. If background playback fails after changing project settings, verify the built plist and the target's **Audio, AirPlay, and Picture in Picture** background mode. The engine configures `.playback` on the iOS audio session.
 
+## Device pairing
+
+Keep the Mac app open and sharing, with both devices awake on the same local network. On iPhone, check Local Network access in **Settings → Privacy & Security → Local Network**. On Mac, check **System Settings → Privacy & Security → Local Network**. Reopen Device Pairing after allowing access. Some guest and public networks keep devices isolated from one another.
+
+If the code expired, generate a fresh pairing code. If the Mac has revoked the pairing, choose **Forget Mac** on the iPhone and pair again. If a development build reports a Keychain error, check the app is signed with the existing development identity and unlock Keychain if prompted.
+
 ## XCTest build errors
 
 For `Unable to find module dependency: 'XCTest'`, confirm test files belong only to `AnimenzPlayerTests`, not the app target. The checked-in test target already configures its Test Host and Bundle Loader; avoid creating a second target.

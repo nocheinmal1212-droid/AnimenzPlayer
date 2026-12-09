@@ -1,6 +1,6 @@
 # Releasing to your Mac and iPhone
 
-Use a clean checkout of the current `main` commit with its full Git history. Until the app can import music at runtime, keep the local audio files in `AnimenzPlayer/Music/` and include that folder in each replacement build. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
+Use a clean checkout of the current `main` commit with its full Git history. Include the local audio files from `AnimenzPlayer/Music/` in the first migration-capable replacement build for each installation. Keep the source library until the copied library and listening state have been verified on both devices. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
 
 ## Build and identify a release
 
@@ -24,7 +24,7 @@ xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
   ANIMENZ_RELEASE_COMMIT="$release_commit" build
 ```
 
-Check both bundles before replacing either installation. The commit and build number should match the values printed above. The bundle identifier should match the existing installation, and each bundle should still contain your audio.
+Check both bundles before replacing either installation. The commit and build number should match the values printed above. The bundle identifier should match the existing installation. A first migration-capable build for a device should also contain its bundled Music.
 
 ```sh
 release_mac_app="$release_output/Mac/Build/Products/Release/AnimenzPlayer.app"
@@ -56,6 +56,6 @@ Check the signed app's `application-identifier` against the existing installatio
 
 ## Verify the replacement
 
-Wait for F5's preservation checks before the first upgrade of the Maintainer's installation. Record a known favorite, recent history order, and a saved playback position on each device. Quit the Mac app and replace it at its existing install location. Install the signed iPhone build over the current one through Xcode's Devices and Simulators window. Keep the existing iPhone app installed throughout. Deleting it erases its library and saved state.
+Obtain the Maintainer's approval before the first C1 migration on the personal installations. Record a known favorite, recent history order, and a saved playback position on each device. Quit the Mac app and replace it at its existing install location. Install the signed iPhone build over the current one through Xcode's Devices and Simulators window. Keep the existing iPhone app installed throughout. Deleting it erases its library and saved state.
 
 On each device, check the installed build, library, favorite, history, and resume position, then play a track. To verify the weekly routine, repeat the iPhone check after its current provisioning profile expires. After installing the replacement, record its commit, build number, and profile expiry together. Record the Mac, iPhone, and expired iPhone replacement results separately. See the [Maintainer's F7 verification waiver](handoffs/0005-foundation-decisions.md#f7-device-verification-waiver) for the initial release checks.

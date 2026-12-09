@@ -7,13 +7,39 @@ struct Track: Identifiable, Hashable {
     let title: String
     let index: Int
     let artworkURL: URL?
+    let courseID: UUID?
 
     init(url: URL) {
         self.id = url
         self.url = url
         self.savedReference = SavedTrackReference(url: url)
+        let metadata = Self.metadata(for: url.lastPathComponent)
+        self.index = metadata.index
+        self.title = metadata.title
+        self.courseID = nil
 
-        var filename = url.deletingPathExtension().lastPathComponent
+        // Look for a sidecar thumbnail with the same base filename.
+        // yt-dlp's --write-thumbnail writes e.g. "001 - Title [id].jpg"
+        self.artworkURL = Self.findArtwork(for: url)
+    }
+
+    init(runtimeItem item: RuntimeLibrary.Item, courseID: UUID? = nil) {
+        self.id = item.audioURL
+        self.url = item.audioURL
+        self.title = item.title
+        self.artworkURL = item.artworkURL
+        self.courseID = courseID
+        if let filename = item.bundledFilename {
+            self.index = Self.metadata(for: filename).index
+            self.savedReference = .bundled(filename: filename)
+        } else {
+            self.index = Int.max
+            self.savedReference = .runtime(id: item.id)
+        }
+    }
+
+    private static func metadata(for filename: String) -> (index: Int, title: String) {
+        var filename = (filename as NSString).deletingPathExtension
 
         // yt-dlp appends a " [videoid]" suffix — strip it for display
         if let bracket = filename.range(of: " [", options: .backwards),
@@ -34,12 +60,7 @@ struct Track: Identifiable, Hashable {
             parsedIndex = idx
             parsedTitle = String(filename[dashRange.upperBound...])
         }
-        self.index = parsedIndex
-        self.title = parsedTitle
-
-        // Look for a sidecar thumbnail with the same base filename.
-        // yt-dlp's --write-thumbnail writes e.g. "001 - Title [id].jpg"
-        self.artworkURL = Self.findArtwork(for: url)
+        return (parsedIndex, parsedTitle)
     }
 
     // MARK: - Show derivation

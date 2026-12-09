@@ -27,6 +27,14 @@ enum PlaybackScope: Equatable, Hashable {
     /// matched at that time.
     case search(query: String, results: [Track])
 
+    /// One lecture course in catalog order.
+    case course(id: UUID, title: String)
+
+    var isCourse: Bool {
+        if case .course = self { return true }
+        return false
+    }
+
     /// Label shown in the scope indicator chip.
     var displayName: String {
         switch self {
@@ -34,6 +42,7 @@ enum PlaybackScope: Equatable, Hashable {
         case .favorites: return "Favorites"
         case .recent: return "Recently Played"
         case .search(let query, _): return "\"\(query)\""
+        case .course(_, let title): return title
         }
     }
 

@@ -53,9 +53,9 @@ change playback or implement automatic recovery.
 
 ## No tracks at launch
 
-The local music library is excluded from Git. Add files under `AnimenzPlayer/Music/`, ensure target membership, and rebuild. The text catalog `music_list.txt` does not supply audio to the app.
+The runtime catalog lives in `Library/` beside `player-state.v2.json` in the app's Application Support directory. Each complete item package contains its media and manifest. The app skips incomplete or invalid packages. A fresh install can seed Music from the first migration-capable build. The local Music source is excluded from Git and should be included in that build for an existing installation.
 
-Inspect the built app's resources: on macOS, open the built `.app` with **Show Package Contents** and look under `Contents/Resources`; on iOS, inspect the built app bundle. The audio must be either directly inside a bundled `Music` directory or directly at the resource root. The scanner does not recurse into nested folders. Ensure file extensions are supported; see [Adding music](../README.md#adding-music).
+If Music is missing during the first migration, inspect `Contents/Resources` inside the Mac app or the iOS app bundle. The audio belongs directly inside a bundled `Music` directory or at the resource root. Confirm the first migration build includes the supported files. If a copy fails, the app can still play bundled tracks and retries migration the next time it opens. See [Bundled Music migration](../README.md#bundled-music-migration).
 
 ## Missing asset catalog
 
@@ -83,6 +83,6 @@ Ambient artwork follows the active search scope and its `themedBackgroundsEnable
 
 ## Saved position or preferences are lost
 
-State lives at Application Support / `<bundle-id>` / `player-state.versioned.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base. `player-state.json` is the legacy file retained by the migration.
+State lives at Application Support / `<bundle-id>` / `player-state.v2.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base. Migration reads and retains the earlier `player-state.versioned.json` and `player-state.json` files.
 
-If preferences or resume state look reset, inspect local diagnostics for a saved-state read failure. The app preserves unreadable, malformed, and unsupported files and keeps changes in memory for that session. Copy both files before investigating. A forced termination can lose recent progress since the last flush.
+If preferences or resume state look reset, inspect local diagnostics for a saved-state read failure. The app preserves unreadable, malformed, and unsupported files and keeps changes in memory for that session. Copy the state files before investigating. A forced termination can lose recent progress since the last flush.

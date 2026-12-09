@@ -23,6 +23,13 @@ extension Image {
 struct ArtworkView: View {
     let image: PlatformImage?
     let size: CGFloat
+    let placeholderSymbol: String
+
+    init(image: PlatformImage?, size: CGFloat, placeholderSymbol: String = "music.note") {
+        self.image = image
+        self.size = size
+        self.placeholderSymbol = placeholderSymbol
+    }
 
     private var cornerRadius: CGFloat { max(4, size * 0.08) }
 
@@ -36,7 +43,7 @@ struct ArtworkView: View {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .fill(.quaternary)
                     .overlay(
-                        Image(systemName: "music.note")
+                        Image(systemName: placeholderSymbol)
                             .font(.system(size: size * 0.35))
                             .foregroundStyle(.secondary)
                     )

@@ -6,13 +6,35 @@ import AppKit
 
 @main
 struct AnimenzPlayerApp: App {
-    @StateObject private var player = PlayerViewModel()
+    @StateObject private var player = AnimenzPlayerApp.makePlayer()
 
     #if os(macOS)
-    init() { MacPlaybackDiagnostics.shared.start() }
+    init() {
+        if !Self.isTestHost { MacPlaybackDiagnostics.shared.start() }
+    }
     #elseif os(iOS)
-    init() { ReleaseSettings.refresh() }
+    init() {
+        if !Self.isTestHost { ReleaseSettings.refresh() }
+    }
     #endif
+
+    private static var isTestHost: Bool {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        return environment["ANIMENZ_TEST_HOST"] == "1" || environment["XCTestConfigurationFilePath"] != nil
+        #else
+        return false
+        #endif
+    }
+
+    private static func makePlayer() -> PlayerViewModel {
+        // The unit test runner hosts tests inside this app. Each test supplies
+        // its own fixtures, so the host must leave the installed library alone.
+        let stateURL = isTestHost ? nil : PersistenceStore.defaultFileURL()
+        let libraryRoot = stateURL?.deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
+        let library = isTestHost ? LibraryStore(autoload: false) : LibraryStore(libraryRoot: libraryRoot)
+        return PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -114,9 +136,11 @@ struct PlaybackCommands: Commands {
 
             Button("Shuffle") { player.isShuffled.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(player.isPlayingLecture)
 
             Button("Cycle Repeat Mode") { player.cycleRepeatMode() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(player.isPlayingLecture)
 
             Divider()
 
@@ -126,7 +150,7 @@ struct PlaybackCommands: Commands {
                 }
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
-            .disabled(player.currentTrack == nil)
+            .disabled(player.currentTrack == nil || player.isPlayingLecture)
 
             Divider()
 

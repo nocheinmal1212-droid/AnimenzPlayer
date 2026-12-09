@@ -1,6 +1,6 @@
 # Animenz Player
 
-A SwiftUI music player for iOS and macOS that plays a local library bundled with the app. It discovers audio files, derives track numbers and titles from filenames, and loads sidecar or embedded artwork. The app uses Apple frameworks only; there are no third-party runtime dependencies.
+A personal SwiftUI audio player for iOS and macOS with two local collections, Music and Lectures. The app uses Apple frameworks only and plays audio stored on the device.
 
 ## Requirements
 
@@ -19,35 +19,36 @@ The project was created with Xcode 26.2 and uses filesystem-synchronized source 
 2. Select the `AnimenzPlayer` scheme and choose **My Mac** or an iOS Simulator running 26.2 or later.
 3. Press **⌘R**. For a physical device, select your development team under **Signing & Capabilities**.
 
-A fresh clone has no music or asset catalog: `AnimenzPlayer/Music/` and `AnimenzPlayer/Assets.xcassets/` are intentionally ignored. Without music, the app shows an empty library. See [Adding music](#adding-music) and [Troubleshooting](docs/troubleshooting.md) for setup.
+A fresh clone has no music or asset catalog. Git ignores `AnimenzPlayer/Music/` and `AnimenzPlayer/Assets.xcassets/`. A new installation starts with an empty library unless the build includes bundled Music. See [Bundled Music migration](#bundled-music-migration) and [Troubleshooting](docs/troubleshooting.md).
 
 Background audio is already configured through `UIBackgroundModes = [audio]` in `AnimenzPlayer/Info.plist`. The engine sets the iOS audio session category to `.playback`; no initial capability change is required.
 
 ## Features
 
-- Play, pause, seek, shuffle, and repeat off / all / one.
+- Play, pause, and seek. Music supports shuffle and repeat off / all / one.
 - Favorites and the 50 most recently played tracks, available through the list filter.
-- Last-played track and position, shuffle, repeat mode, favorites, history, and search scope saved across launches.
+- Lectures grouped into courses, played in course order, with unplayed, in-progress, and finished status.
+- Last-played item, per-item positions, lecture status, shuffle, repeat mode, favorites, history, and Music search scope saved across launches.
 - Sleep timer for 5, 15, 30, or 60 minutes, or until the current track ends. End-of-track expiration takes precedence over repeat mode.
 - System Now Playing information and remote playback commands; iOS interruption handling and haptics.
 - Search by title, show name, curated alias, acronym, or out-of-order words.
 - Scoped queues and an ambient artwork background for recognized show searches.
 - Bounded playback recovery and local diagnostics export on macOS.
 
-## Adding music
+## Bundled Music migration
 
 1. Create `AnimenzPlayer/Music/` inside the app source folder. This location is excluded from Git.
 2. Add audio files. Supported extensions are `m4a`, `mp3`, `aac`, `wav`, `flac`, `aiff`, and `caf`.
-3. Ensure Xcode includes the folder's files in the `AnimenzPlayer` target. If adding an explicit folder reference, preserve the folder name **Music** and its directory structure in the built bundle. Avoid adding the same files twice through both synchronized membership and a separate reference.
-4. Build and run. If the library is empty, inspect the built app's resources as described in [Troubleshooting](docs/troubleshooting.md#no-tracks-at-launch).
+3. Ensure Xcode includes the folder's files in the `AnimenzPlayer` target. If adding an explicit folder reference, preserve the folder name **Music** and its directory structure. Use one membership mechanism for each file.
+4. Include the existing library in the first migration-capable build for each installation. On launch the app copies Music and artwork into app-owned storage and retains the original filenames used by favorites, history, and resume.
 
-Discovery scans the bundled `Music` directory first, or the bundle resource root if that directory is absent. Each scan is flat: nested subdirectories are not searched. Audio is bundled at build time; adding files requires rebuilding the app.
+Migration scans the bundled `Music` directory first, then uses the bundle resource root if that directory is absent. The scan reads only the directory's top level. After migration, the app reads Music and Lectures from its local runtime library. The runtime library APIs accept prepared items while the app is running. Adding items through the app interface arrives with Mac downloading and iPhone transfer.
 
 Filenames such as `001 - Title [videoid].m4a` supply the track number and displayed title. The `yt-dlp` output template `%(playlist_index)03d - %(title)s [%(id)s].%(ext)s` provides the expected numbering. Sidecar JPEG, PNG, or WebP images with the same base filename supply artwork; embedded metadata is the fallback. See [yt-dlp](https://github.com/yt-dlp/yt-dlp) for its tooling documentation.
 
-[`music_list.txt`](AnimenzPlayer/music_list.txt) is a reference catalog, including the source titles used for search-test fixtures. It is retained in the repo; the app discovers playable files from the bundle rather than reading this list.
+[`music_list.txt`](AnimenzPlayer/music_list.txt) is a reference catalog that includes the source titles used for search-test fixtures.
 
-## Search and scoped playback
+## Music search and scoped playback
 
 Aliases are case-insensitive: `AOT` finds Attack on Titan, `JJK` finds Jujutsu Kaisen, and `SAO` finds Sword Art Online. Literal title/show substrings, short letter acronyms, and multi-word token matching are also supported. Multi-word queries do not expand aliases: use `sword alicization` rather than `sao alicization`.
 
@@ -59,12 +60,16 @@ The search box and filter control the visible list. Selecting a track captures t
 | Select a track from search results | That result set |
 | Select a track from Favorites or Recent without a query | That filter's tracks |
 | Clear the search text | Unchanged |
-| Select a track from All without a query | Full library |
-| Press X on the scope chip | Full library, preserving the current track |
+| Select a track from All without a query | Full Music library |
+| Press X on the scope chip | Full Music library, preserving the current track |
 
 Next, previous, shuffle, and repeat all operate within the active scope. Search scope is restored by re-ranking its saved query against the current library; Favorites and Recent scopes are session-only.
 
-The background follows the **active playback scope**, independently of the current search text. It uses artwork from a representative track when a search scope resolves to a known show. The preference `themedBackgroundsEnabled` is read through `@AppStorage` and defaults to on; there is currently no settings control for it.
+The background follows the **active playback scope**, independently of the current search text. It uses artwork from a representative track when a search scope resolves to a known show. The `themedBackgroundsEnabled` preference is stored in UserDefaults and defaults to on.
+
+## Lecture browsing and playback
+
+Lectures shows courses in the library and keeps each course's item order. Search matches course and lecture titles. Selecting a lecture starts within its course and resumes its saved position. Reaching the end marks it finished and resets its resume position for replay. Music's shuffle, repeat, favorites, and recent history stay with Music.
 
 ## Keyboard shortcuts on macOS
 
@@ -79,7 +84,7 @@ These commands appear in the **Playback** menu.
 | Cycle repeat mode | ⇧⌘ R |
 | Toggle favorite | ⇧⌘ L |
 
-The modifier combinations avoid normal text-navigation shortcuts. Space enters text when the search field is focused. Sleep Timer is available from the repeat button's context menu. **Playback → Export Debug Log…** saves local diagnostics on macOS.
+The modifier combinations avoid normal text-navigation shortcuts. Space enters text when the search field is focused. Open the sleep timer from the Music repeat button's context menu or the moon button during a lecture. **Playback → Export Debug Log…** saves local diagnostics on macOS.
 
 ## Developer documentation
 

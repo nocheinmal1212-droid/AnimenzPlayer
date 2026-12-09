@@ -1,0 +1,265 @@
+import Darwin
+import Foundation
+
+/// Stores complete item packages in an app-owned directory supplied by the caller.
+struct RuntimeLibrary {
+    enum MutationError: Error, Equatable {
+        case invalidRoot
+        case invalidPackage
+        case itemAlreadyExists
+    }
+
+    struct Item: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let audioURL: URL
+        let artworkURL: URL?
+        let bundledFilename: String?
+    }
+
+    struct Course: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let items: [Item]
+    }
+
+    struct Snapshot {
+        let music: [Item]
+        let courses: [Course]
+    }
+
+    struct CourseMembership: Codable {
+        let id: UUID
+        let title: String
+        let position: Int
+    }
+
+    struct Manifest: Codable {
+        enum Collection: String, Codable {
+            case music
+            case lectures
+        }
+
+        let version: Int
+        let collection: Collection
+        let title: String
+        let audio: String
+        let artwork: String?
+        let course: CourseMembership?
+        let bundledFilename: String?
+
+        var isValid: Bool {
+            guard version == 1, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            switch collection {
+            case .music:
+                if let bundledFilename {
+                    guard RuntimeLibrary.isBasename(bundledFilename),
+                        RuntimeLibrary.audioExtensions.contains((bundledFilename as NSString).pathExtension.lowercased())
+                    else {
+                        return false
+                    }
+                }
+                return course == nil
+            case .lectures:
+                guard let course, bundledFilename == nil else { return false }
+                return course.position > 0 && !course.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        }
+    }
+
+    private struct Package {
+        let item: Item
+        let course: CourseMembership?
+    }
+
+    private struct CourseEntry {
+        let item: Item
+        let membership: CourseMembership
+    }
+
+    private static let audioExtensions: Set<String> = ["m4a", "mp3", "aac", "wav", "flac", "aiff", "caf"]
+    private static let artworkExtensions: Set<String> = ["jpg", "jpeg", "png", "webp"]
+    private static let invalidBasenameCharacters = CharacterSet(charactersIn: "/\\\0")
+    private static let stagingPrefix = ".item-staging-"
+    static let manifestFilename = "item.json"
+
+    let root: URL
+
+    static func packageName(for id: UUID) -> String {
+        id.uuidString.lowercased()
+    }
+
+    /// Checks whether the package at an expected identifier is complete.
+    func item(id: UUID) -> Item? {
+        readPackage(at: packageURL(for: id))?.item
+    }
+
+    /// Copy prepared media into a validated package and publish it atomically.
+    /// The caller retains ownership of the source files. A duplicate ID fails
+    /// without replacing the item. Use `item(id:)` to check an existing ID.
+    func install(id: UUID, manifest: Manifest, audioURL: URL, artworkURL: URL?) throws {
+        guard manifest.isValid, manifest.bundledFilename == nil,
+            Self.isMediaFilename(manifest.audio, extensions: Self.audioExtensions), audioURL.isFileURL,
+            manifest.artwork.map({ Self.isMediaFilename($0, extensions: Self.artworkExtensions) }) != false,
+            (manifest.artwork == nil) == (artworkURL == nil), artworkURL?.isFileURL != false
+        else { throw MutationError.invalidPackage }
+
+        let files = FileManager.default
+        let destination = packageURL(for: id)
+        try withStaging { stage in
+            guard try fileType(at: destination) == nil else { throw MutationError.itemAlreadyExists }
+            let package = stage.packageURL(for: id)
+            try files.createDirectory(at: package, withIntermediateDirectories: false)
+            try files.copyItem(at: audioURL, to: package.appendingPathComponent(manifest.audio, isDirectory: false))
+            if let name = manifest.artwork, let artworkURL {
+                try files.copyItem(at: artworkURL, to: package.appendingPathComponent(name, isDirectory: false))
+            }
+            let data = try JSONEncoder().encode(manifest)
+            try data.write(to: package.appendingPathComponent(Self.manifestFilename, isDirectory: false))
+            guard let item = stage.item(id: id), manifest.artwork == nil || item.artworkURL != nil else {
+                throw MutationError.invalidPackage
+            }
+            try files.moveItem(at: package, to: destination)
+        }
+    }
+
+    func remove(id: UUID) throws {
+        guard item(id: id) != nil else { return }
+        try withStaging { stage in
+            // Hide the item atomically before deleting the package contents.
+            try FileManager.default.moveItem(at: packageURL(for: id), to: stage.packageURL(for: id))
+        }
+    }
+
+    /// A process interrupted before cleanup can leave a hidden package behind.
+    /// Clean only directories named by our writer whose owning process has exited.
+    func discardAbandonedStaging() throws {
+        guard try rootExists() else { return }
+        let files = FileManager.default
+        let directories = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        for directory in directories {
+            let name = directory.lastPathComponent
+            guard name.hasPrefix(Self.stagingPrefix) else { continue }
+            let components = name.dropFirst(Self.stagingPrefix.count).split(separator: "-", maxSplits: 1)
+            guard components.count == 2, let owner = pid_t(components[0]), owner > 0, String(owner) == components[0] else { continue }
+            let identifier = String(components[1])
+            guard UUID(uuidString: identifier)?.uuidString == identifier,
+                kill(owner, 0) == -1, errno == ESRCH,
+                try fileType(at: directory) == .typeDirectory
+            else { continue }
+            try files.removeItem(at: directory)
+        }
+    }
+
+    /// A missing root represents an empty library. Malformed or incomplete item packages
+    /// are skipped individually so usable items remain available.
+    func scan() throws -> Snapshot {
+        let packageURLs: [URL]
+        do {
+            packageURLs = try FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return Snapshot(music: [], courses: [])
+        }
+
+        var music: [Item] = []
+        var entriesByCourse: [UUID: [CourseEntry]] = [:]
+        for packageURL in packageURLs {
+            guard let package = readPackage(at: packageURL) else { continue }
+            if let membership = package.course {
+                entriesByCourse[membership.id, default: []].append(CourseEntry(item: package.item, membership: membership))
+            } else {
+                music.append(package.item)
+            }
+        }
+
+        let courses = entriesByCourse.compactMap { (id, entries) -> Course? in
+            let ordered = entries.sorted {
+                ($0.membership.position, $0.item.id.uuidString) < ($1.membership.position, $1.item.id.uuidString)
+            }
+            guard let first = ordered.first else { return nil }
+            return Course(id: id, title: first.membership.title, items: ordered.map(\.item))
+        }
+
+        return Snapshot(
+            music: music.sorted { ($0.title, $0.id.uuidString) < ($1.title, $1.id.uuidString) },
+            courses: courses.sorted { ($0.title, $0.id.uuidString) < ($1.title, $1.id.uuidString) }
+        )
+    }
+
+    private func packageURL(for id: UUID) -> URL {
+        root.appendingPathComponent(Self.packageName(for: id), isDirectory: true)
+    }
+
+    private func withStaging(_ operation: (RuntimeLibrary) throws -> Void) throws {
+        let files = FileManager.default
+        if try !rootExists() {
+            try files.createDirectory(at: root, withIntermediateDirectories: true)
+        }
+        let owner = ProcessInfo.processInfo.processIdentifier
+        let directory = root.appendingPathComponent("\(Self.stagingPrefix)\(owner)-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+        try operation(RuntimeLibrary(root: directory))
+    }
+
+    private func rootExists() throws -> Bool {
+        guard root.isFileURL, root.path == root.standardizedFileURL.path else { throw MutationError.invalidRoot }
+        guard let type = try fileType(at: root) else { return false }
+        guard type == .typeDirectory else { throw MutationError.invalidRoot }
+        return true
+    }
+
+    private func fileType(at url: URL) throws -> FileAttributeType? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    private func readPackage(at url: URL) -> Package? {
+        let name = url.lastPathComponent
+        guard let id = UUID(uuidString: name), name == Self.packageName(for: id),
+            let properties = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+            properties.isDirectory == true, properties.isSymbolicLink == false,
+            let manifestURL = regularFile(named: Self.manifestFilename, in: url, extensions: ["json"]),
+            let data = try? Data(contentsOf: manifestURL),
+            let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+            manifest.isValid,
+            let audioURL = regularFile(named: manifest.audio, in: url, extensions: Self.audioExtensions)
+        else { return nil }
+
+        let artworkURL = manifest.artwork.flatMap {
+            regularFile(named: $0, in: url, extensions: Self.artworkExtensions)
+        }
+        let item = Item(
+            id: id,
+            title: manifest.title,
+            audioURL: audioURL,
+            artworkURL: artworkURL,
+            bundledFilename: manifest.bundledFilename
+        )
+        return Package(item: item, course: manifest.course)
+    }
+
+    private func regularFile(named name: String, in directory: URL, extensions: Set<String>) -> URL? {
+        guard Self.isMediaFilename(name, extensions: extensions) else { return nil }
+        let url = directory.appendingPathComponent(name, isDirectory: false)
+        guard let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            properties.isRegularFile == true, properties.isSymbolicLink == false
+        else { return nil }
+        return url
+    }
+
+    private static func isBasename(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && name.rangeOfCharacter(from: invalidBasenameCharacters) == nil
+    }
+
+    private static func isMediaFilename(_ name: String, extensions: Set<String>) -> Bool {
+        isBasename(name) && extensions.contains((name as NSString).pathExtension.lowercased())
+    }
+}

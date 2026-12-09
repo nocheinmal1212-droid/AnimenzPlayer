@@ -6,19 +6,21 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 
 | Component | Responsibility |
 | --- | --- |
-| `AnimenzPlayerApp` | App lifetime, coordinator injection, macOS commands and diagnostics startup, and iOS release Settings refresh |
+| `AnimenzPlayerApp` | App lifetime, app-owned storage configuration, coordinator injection, macOS commands and diagnostics startup, and iOS release Settings refresh |
 | `PlayerViewModel` | User and system intents, queue/scope coordination, async load cancellation, and published UI state |
 | `PlaybackProgressModel` | Separately observed playback progress, so frequent engine ticks do not invalidate every coordinator observer |
-| `LibraryStore` | Flat bundle discovery, extension filtering, and track ordering |
-| `Track` / `ShowCatalog` | Filename-derived metadata, computed show membership, canonical names, aliases, and acronyms |
+| `LibraryStore` | Bundled migration at startup and publication of Music and ordered Lecture courses in one snapshot after catalog changes |
+| `RuntimeLibrary` | Validation, installation, removal, and discovery of item packages in app-owned storage |
+| `BundledMusicMigration` | One-time copy of bundled Music and artwork into runtime item packages |
+| `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |
 | `PlaybackScope` / `PlayQueue` | Scope value/snapshot and ordered traversal, shuffle, previous/next, repeat-aware completion |
 | `PlaybackEngine` / `AVPlayerEngine` | Playback interface and AVPlayer implementation, load/seek generations, time and state observation |
 | `PlaybackRecovery` / `PlaybackActivity` | Bounded retry policy, playback intent, sleep suspension, and paired macOS idle-sleep activity |
-| `PersistenceStore` | Versioned JSON, legacy migration, and debounced writes |
-| `SavedTrackReference` | Persistent identity for bundled tracks across bundle locations |
-| `PlaybackSessionStore` | Session restoration, playback preference updates, and position write throttling |
-| `LibraryListeningState` | Favorites, recent-play ordering, and lookup in the current library |
+| `PersistenceStore` | Versioned playback state, per-item positions, lecture status, migration from previous formats, and debounced writes |
+| `SavedTrackReference` | Persistent identity for bundled and runtime tracks across library locations |
+| `PlaybackSessionStore` | Session restoration, playback preferences, per-item positions, and lecture progress transitions |
+| `LibraryListeningState` | Music favorites, recent-play ordering, and lookup in the current library |
 | `NowPlayingController` | Throttled system playback state, metadata and artwork refresh, remote commands, and iOS interruption callbacks |
 | `SleepTimer` / `Haptics` | Timer expiration and iOS feedback |
 | `ArtworkCache` | Sidecar/embedded artwork, ImageIO downsampling, and a byte-cost-limited cache |
@@ -32,15 +34,25 @@ Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `Pla
 
 `PlayQueue` is a value type. Shuffle permutes ordered indices rather than changing the library. The queue receives a scope's tracks and does not interpret search queries. `PlaybackEngine` is a protocol so coordinator tests can use `MockPlaybackEngine` without decoding audio.
 
+## Runtime library discovery
+
+The catalog stores item directories in `Library/` beside the playback state file in the app's Application Support directory. Each item directory uses its lowercase UUID as its name and contains a version 1 `item.json`, audio, and optional artwork. The manifest provides the title and collection, plus a course UUID, title, and position for Lectures. Items with the same course UUID are grouped and ordered by position.
+
+Audio and artwork paths in the manifest are filenames within the item directory. Scans skip hidden entries, invalid manifests, and items without regular audio files of a supported type. Migrated Music items carry their original bundled filename so saved favorites, history, and resume references resolve to the copies. New items use their UUIDs for saved references.
+
+`LibraryStore` attempts the one-time bundled Music copy before restoring playback. A failed migration keeps bundled Music available for that launch and retries next launch. The store publishes Music and Lectures together after a successful scan. The coordinator refreshes its active queue from that snapshot.
+
+An app workflow passes prepared media to `LibraryStore.install` with its manifest and UUID. The catalog validates a staged copy, then publishes it in one move. An existing item with the same UUID stays intact. Removal hides the package in one move before deleting its files. Both operations refresh the visible snapshot on success. Startup removes staging directories left by exited processes. Bundled copies can be removed once migration completes.
+
 ## Search and scope
 
-`ContentView` applies the All/Favorites/Recent filter, then calls `SearchEngine.rank`. A track selection sends both the selected track and a scope to the coordinator. A nonempty search takes precedence over the list filter and captures the displayed results.
+`ContentView` applies the Music All/Favorites/Recent filter, then calls `SearchEngine.rank`. A track selection sends both the selected track and a scope to the coordinator. A nonempty Music search takes precedence over the list filter and captures the displayed results. `LectureLibraryView` filters course and lecture titles within the stored order. Selecting a lecture keeps the full course in the queue.
 
 Search uses alias matches, title/show substrings, short letter acronyms, and token matching, with descending scores and track index as the tiebreaker. An empty query passes through its input. Tokens are matched literally; individual tokens are not alias-expanded. Show derivation is computed from titles, so catalog updates apply to existing tracks without storing new metadata.
 
 A search scope contains its query and a snapshot of results. Clearing search or changing a list filter changes browsing without changing playback. Clearing the scope rebuilds the full-library queue while preserving the current track. Favorites and Recent scopes derive their tracks from coordinator state. Library reloads reapply the scope and filter out missing tracks.
 
-Only the search query is persisted for scope restoration. On launch it is re-ranked against the current library; an empty result falls back to All. Favorites and Recent scopes themselves are not restored, although favorites and history are saved.
+On launch, the saved Music search query is re-ranked against the Music collection. An empty result falls back to All. Favorites and Recent scopes reset at launch. A saved lecture restores its course based on the current catalog.
 
 `AmbientBackground` resolves the active search scope to a show and selects representative library artwork. Its preference is stored in UserDefaults through `@AppStorage("themedBackgroundsEnabled")` and defaults to true.
 
@@ -48,9 +60,9 @@ Only the search query is persisted for scope restoration. On launch it is re-ran
 
 The coordinator and mutable playback collaborators use main-actor isolation. Load generations and playback intent prevent older asynchronous operations from overriding a newer selection or Pause. Natural completion consults repeat mode, with end-of-track sleep-timer expiration taking precedence.
 
-`PersistenceStore` saves `player-state.versioned.json` under Application Support and the bundle identifier. State includes the last track and position, shuffle, repeat, favorites, recent history, and the scope query. Bundled tracks are stored by filename and resolved against the current library. Missing tracks stay in saved state. Writes are debounced by 500 ms. `PlaybackSessionStore` throttles progress persistence to roughly five-second buckets. Inactive or background transitions flush pending state, including while a track is still being restored. Restoration starts paused.
+`PersistenceStore` saves `player-state.v2.json` under Application Support and the bundle identifier. State includes positions, lecture listening status, the last item, Music shuffle, repeat, favorites, recent history, and the Music scope query. Missing items stay in saved state. Writes are debounced by 500 ms. `PlaybackSessionStore` throttles progress persistence to roughly five-second buckets, records the outgoing position on switches, and publishes lecture status when it changes. A natural lecture finish sets its replay position to zero while keeping its finished status. Inactive or background transitions flush pending state. Restoration starts paused.
 
-When only the legacy `player-state.json` exists, the store reads the historical fields and creates the versioned file on the next successful write. The legacy file stays in place for rollback. The versioned file wraps the state in a `version` and `state` envelope. Future formats should decode each known version into the current state, with fixtures for each version and tests for failed writes. If a file is unreadable, malformed, or from an unsupported version, the store logs a local diagnostic and keeps changes in memory for that session. Atomic writes preserve existing disk contents if a write fails.
+If version 2 has yet to be written, the store reads `player-state.versioned.json` (version 1) or the original `player-state.json`, in that order. The saved resume point seeds the last track's per-item position. Both prior files stay in place. The versioned file wraps the state in a `version` and `state` envelope. Earlier v2 files can omit lecture status. Future formats should decode each known version into the current state, with fixtures for each version and tests for failed writes. If a file is unreadable, malformed, or from an unsupported version, the store logs a local diagnostic and keeps changes in memory for that session. Atomic writes preserve existing disk contents if a write fails.
 
 ## Recovery and diagnostics
 

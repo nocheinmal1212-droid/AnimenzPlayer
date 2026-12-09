@@ -15,16 +15,10 @@ struct ScopeIndicator: View {
     /// The label shown after "Playing from: ". Prefers canonical show names
     /// over raw queries so the chip reads naturally.
     private var resolvedLabel: String {
-        switch scope {
-        case .all: return "All Tracks"
-        case .favorites: return "Favorites"
-        case .recent: return "Recently Played"
-        case .search(let query, _):
-            if let canonical = ShowCatalog.canonicalShow(for: query) {
-                return canonical
-            }
-            return "\"\(query)\""
+        if case .search(let query, _) = scope, let canonical = ShowCatalog.canonicalShow(for: query) {
+            return canonical
         }
+        return scope.displayName
     }
 
     var body: some View {

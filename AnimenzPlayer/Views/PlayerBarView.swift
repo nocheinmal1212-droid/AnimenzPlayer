@@ -7,7 +7,7 @@ struct PlayerBarView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            ArtworkView(image: artwork, size: 160)
+            ArtworkView(image: artwork, size: 160, placeholderSymbol: player.isPlayingLecture ? "book.closed" : "music.note")
                 .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
 
             nowPlayingTitle
@@ -86,7 +86,7 @@ struct PlayerBarView: View {
             }
             .frame(maxWidth: .infinity)
 
-            if let track = player.currentTrack {
+            if !player.isPlayingLecture, let track = player.currentTrack {
                 Button {
                     player.toggleFavorite(track)
                 } label: {
@@ -164,21 +164,16 @@ struct PlayerBarView: View {
         }
     }
 
-    /// Transport controls. Layout: [shuffle] [←] [⏯] [→] [repeat].
-    /// Shuffle and repeat flank the transport trio symmetrically. Each button
-    /// gets `frame(maxWidth: .infinity)` so they divide available width evenly.
+    /// Keep the transport centered while showing controls for the playing collection.
     private var controlButtons: some View {
         HStack(spacing: 0) {
-            Button {
-                player.isShuffled.toggle()
-            } label: {
-                Image(systemName: "shuffle")
-                    .foregroundStyle(
-                        player.isShuffled ? Color.accentColor : Color.primary.opacity(0.75)
-                    )
+            Group {
+                if player.isPlayingLecture {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                } else {
+                    shuffleButton
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(player.isShuffled ? "Shuffle on" : "Shuffle off")
             .frame(maxWidth: .infinity)
 
             Button {
@@ -212,29 +207,52 @@ struct PlayerBarView: View {
             .accessibilityLabel("Next track")
             .frame(maxWidth: .infinity)
 
-            Button {
-                player.cycleRepeatMode()
-                Haptics.play(.selection)
-            } label: {
-                Image(systemName: player.repeatMode.systemImageName)
-                    .foregroundStyle(
-                        player.repeatMode.isActive
-                            ? Color.accentColor
-                            : Color.primary.opacity(0.75)
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Repeat mode: \(player.repeatMode.rawValue)")
-            .contextMenu {
-                Button("Off") { player.repeatMode = .off }
-                Button("Repeat All") { player.repeatMode = .all }
-                Button("Repeat One") { player.repeatMode = .one }
-                Divider()
-                Button("Sleep Timer…") { showSleepTimerSheet = true }
+            Group {
+                if player.isPlayingLecture {
+                    Button {
+                        showSleepTimerSheet = true
+                    } label: {
+                        Image(systemName: "moon")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Sleep timer")
+                } else {
+                    repeatButton
+                }
             }
             .frame(maxWidth: .infinity)
         }
         .font(.title2)
+    }
+
+    private var shuffleButton: some View {
+        Button {
+            player.isShuffled.toggle()
+        } label: {
+            Image(systemName: "shuffle")
+                .foregroundStyle(player.isShuffled ? Color.accentColor : Color.primary.opacity(0.75))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(player.isShuffled ? "Shuffle on" : "Shuffle off")
+    }
+
+    private var repeatButton: some View {
+        Button {
+            player.cycleRepeatMode()
+            Haptics.play(.selection)
+        } label: {
+            Image(systemName: player.repeatMode.systemImageName)
+                .foregroundStyle(player.repeatMode.isActive ? Color.accentColor : Color.primary.opacity(0.75))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Repeat mode: \(player.repeatMode.rawValue)")
+        .contextMenu {
+            Button("Off") { player.repeatMode = .off }
+            Button("Repeat All") { player.repeatMode = .all }
+            Button("Repeat One") { player.repeatMode = .one }
+            Divider()
+            Button("Sleep Timer…") { showSleepTimerSheet = true }
+        }
     }
 
     // MARK: - Loading

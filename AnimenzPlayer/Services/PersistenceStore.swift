@@ -7,12 +7,17 @@ import OSLog
 final class PersistenceStore: ObservableObject {
     struct State: Codable, Equatable {
         var lastTrack: SavedTrackReference?
-        var lastPosition = 0.0
+        var trackPositions: [SavedTrackReference: Double] = [:]
+        var lectureStatuses: [SavedTrackReference: LectureListeningStatus]?
         var isShuffled = false
         var repeatMode: RepeatMode = .off
         var favorites: Set<SavedTrackReference> = []
         var recentlyPlayed: [SavedTrackReference] = []
         var lastScopeQuery: String?
+
+        var lastPosition: Double {
+            lastTrack.flatMap { trackPositions[$0] } ?? 0
+        }
     }
 
     private struct Version: Decodable {
@@ -24,8 +29,38 @@ final class PersistenceStore: ObservableObject {
         let state: State
     }
 
+    private struct Version1Envelope: Decodable {
+        let state: Version1State
+    }
+
+    private struct Version1State: Decodable {
+        let lastTrack: SavedTrackReference?
+        let lastPosition: Double
+        let isShuffled: Bool
+        let repeatMode: RepeatMode
+        let favorites: Set<SavedTrackReference>
+        let recentlyPlayed: [SavedTrackReference]
+        let lastScopeQuery: String?
+
+        var upgraded: State {
+            var positions: [SavedTrackReference: Double] = [:]
+            if let lastTrack, lastPosition.isFinite, lastPosition >= 0 {
+                positions[lastTrack] = lastPosition
+            }
+            return State(
+                lastTrack: lastTrack,
+                trackPositions: positions,
+                isShuffled: isShuffled,
+                repeatMode: repeatMode,
+                favorites: favorites,
+                recentlyPlayed: recentlyPlayed,
+                lastScopeQuery: lastScopeQuery
+            )
+        }
+    }
+
     private struct LegacyState: Decodable {
-        let state: State
+        let state: Version1State
 
         private enum CodingKeys: String, CodingKey {
             case lastTrackURL, lastPosition, isShuffled, repeatMode, favorites, recentlyPlayed, lastScopeQuery
@@ -51,7 +86,7 @@ final class PersistenceStore: ObservableObject {
             }
             var seenRecentTracks: Set<SavedTrackReference> = []
             let recentTracks = recentlyPlayed.map(SavedTrackReference.init(url:)).filter { seenRecentTracks.insert($0).inserted }
-            state = State(
+            state = Version1State(
                 lastTrack: lastTrackURL.map(SavedTrackReference.init(url:)),
                 lastPosition: lastPosition,
                 isShuffled: isShuffled,
@@ -67,7 +102,7 @@ final class PersistenceStore: ObservableObject {
         case unsupportedVersion
     }
 
-    private static let currentVersion = 1
+    private static let currentVersion = 2
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "AnimenzPlayer",
         category: "persistence"
@@ -79,7 +114,7 @@ final class PersistenceStore: ObservableObject {
     private let debouncer: Debouncer
     private var needsWrite = false
 
-    /// The file URL identifies the legacy file. The versioned file is its sibling.
+    /// The file URL identifies the legacy file. Both versioned files are its siblings.
     init(fileURL: URL? = PersistenceStore.defaultFileURL(), debounce: TimeInterval = 0.5) {
         debouncer = Debouncer(interval: debounce)
         guard let fileURL else {
@@ -88,16 +123,24 @@ final class PersistenceStore: ObservableObject {
             return
         }
 
-        let target = fileURL.deletingPathExtension().appendingPathExtension("versioned.json")
+        let base = fileURL.deletingPathExtension()
+        let target = base.appendingPathExtension("v2.json")
+        let version1 = base.appendingPathExtension("versioned.json")
+        let decoder = JSONDecoder()
         do {
             if let data = try Self.readIfPresent(target) {
-                let decoder = JSONDecoder()
                 guard try decoder.decode(Version.self, from: data).version == Self.currentVersion else {
                     throw LoadError.unsupportedVersion
                 }
                 state = try decoder.decode(VersionedState.self, from: data).state
+            } else if let data = try Self.readIfPresent(version1) {
+                guard try decoder.decode(Version.self, from: data).version == 1 else {
+                    throw LoadError.unsupportedVersion
+                }
+                state = try decoder.decode(Version1Envelope.self, from: data).state.upgraded
+                needsWrite = true
             } else if let data = try Self.readIfPresent(fileURL) {
-                state = try JSONDecoder().decode(LegacyState.self, from: data).state
+                state = try decoder.decode(LegacyState.self, from: data).state.upgraded
                 needsWrite = true
             } else {
                 state = State()

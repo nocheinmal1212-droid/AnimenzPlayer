@@ -1,36 +1,126 @@
 import Foundation
 import Combine
 
-/// Owns the set of tracks available to the player. Currently only scans the
-/// app's bundled `Music/` folder (or bundle root as a fallback), matching the
-/// bundle layout. Discovery is flat and does not read `music_list.txt`.
+/// Publishes the Music and Lectures collections from app-owned storage.
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published private(set) var tracks: [Track] = []
+    struct Course: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let tracks: [Track]
+    }
+
+    struct Snapshot {
+        let music: [Track]
+        let courses: [Course]
+    }
+
+    enum MutationError: Error, Equatable {
+        case storageUnavailable
+        case bundledMigrationPending
+    }
+
+    @Published private(set) var snapshot = Snapshot(music: [], courses: [])
+    var tracks: [Track] { snapshot.music }
+    var courses: [Course] { snapshot.courses }
 
     private let fileManager: FileManager
+    private let runtimeLibrary: RuntimeLibrary?
+    private let bundledTracksOverride: (() -> [Track])?
+    private lazy var bundledTracks = bundledTracksOverride?() ?? discoverBundledTracks()
+    private var bundledMigrationPending = false
     private let audioExtensions: Set<String> = [
         "m4a", "mp3", "aac", "wav", "flac", "aiff", "caf",
     ]
 
-    init(autoload: Bool = true, fileManager: FileManager = .default) {
+    init(autoload: Bool = true, fileManager: FileManager = .default, runtimeLibrary: RuntimeLibrary? = nil) {
         self.fileManager = fileManager
+        self.runtimeLibrary = runtimeLibrary
+        self.bundledTracksOverride = nil
         if autoload { reload() }
     }
 
-    /// Re-scan the bundle without re-creating the store.
+    /// Complete migration before exposing runtime copies to playback restoration.
+    init(libraryRoot: URL?, bundledTracks: (() -> [Track])? = nil) {
+        fileManager = .default
+        runtimeLibrary = libraryRoot.map { RuntimeLibrary(root: $0) }
+        bundledTracksOverride = bundledTracks
+        if let runtimeLibrary {
+            do {
+                try runtimeLibrary.discardAbandonedStaging()
+            } catch {
+                PlaybackDiagnostics.record("library.staging_cleanup_failed", PlaybackDiagnostics.errorFields(error))
+            }
+            do {
+                _ = try BundledMusicMigration(root: runtimeLibrary.root).run(tracks: self.bundledTracks)
+            } catch {
+                // Retry the copy on the next launch, before restoring playback.
+                bundledMigrationPending = true
+                PlaybackDiagnostics.record("library.migration_failed", PlaybackDiagnostics.errorFields(error))
+            }
+        }
+        reload()
+    }
+
+    /// Publish both collections together after scanning. Keep bundled Music
+    /// playable if the first copy is interrupted or the app runs out of storage.
     func reload() {
-        tracks = discoverTracks()
+        guard let runtimeLibrary else {
+            snapshot = Snapshot(music: bundledTracks, courses: [])
+            return
+        }
+        let fallback = bundledMigrationPending ? bundledTracks : []
+        do {
+            let catalog = try runtimeLibrary.scan()
+            snapshot = Snapshot(
+                music: musicTracks(catalog.music.map { Track(runtimeItem: $0) }, preferring: fallback),
+                courses: catalog.courses.map { course in
+                    Course(
+                        id: course.id,
+                        title: course.title,
+                        tracks: course.items.map { Track(runtimeItem: $0, courseID: course.id) }
+                    )
+                }
+            )
+        } catch {
+            if !fallback.isEmpty {
+                snapshot = Snapshot(music: musicTracks(snapshot.music, preferring: fallback), courses: snapshot.courses)
+            }
+            PlaybackDiagnostics.record("library.scan_failed", PlaybackDiagnostics.errorFields(error))
+        }
+    }
+
+    /// Add prepared media from an app workflow and immediately refresh the library.
+    func install(id: UUID, manifest: RuntimeLibrary.Manifest, audioURL: URL, artworkURL: URL? = nil) throws {
+        guard let runtimeLibrary else { throw MutationError.storageUnavailable }
+        try runtimeLibrary.install(id: id, manifest: manifest, audioURL: audioURL, artworkURL: artworkURL)
+        reload()
+    }
+
+    func remove(id: UUID) throws {
+        guard let runtimeLibrary else { throw MutationError.storageUnavailable }
+        if bundledMigrationPending, runtimeLibrary.item(id: id)?.bundledFilename != nil {
+            // A retry would otherwise re-import this item from the bundle.
+            throw MutationError.bundledMigrationPending
+        }
+        try runtimeLibrary.remove(id: id)
+        reload()
     }
 
     /// For tests: inject a known list without touching the filesystem.
     func setTracks(_ tracks: [Track]) {
-        self.tracks = tracks
+        snapshot = Snapshot(music: tracks, courses: snapshot.courses)
     }
 
     // MARK: - Private
 
-    private func discoverTracks() -> [Track] {
+    private func musicTracks(_ runtimeTracks: [Track], preferring bundledTracks: [Track]) -> [Track] {
+        let bundledReferences = Set(bundledTracks.map(\.savedReference))
+        return (bundledTracks + runtimeTracks.filter { !bundledReferences.contains($0.savedReference) })
+            .sorted { $0.index < $1.index }
+    }
+
+    private func discoverBundledTracks() -> [Track] {
         var audioURLs: [URL] = []
 
         // Preferred: a folder reference called "Music" inside the bundle.

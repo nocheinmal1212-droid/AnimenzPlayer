@@ -6,13 +6,20 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var player: PlayerViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var searchText = ""
+    @State private var collection: LibraryCollection = .music
+    @State private var musicSearchText = ""
+    @State private var lectureSearchText = ""
     #if os(iOS)
     @AppStorage("releaseExpiryReminderDismissedAt") private var reminderDismissedAt: Double?
     @State private var expiryDeadline: String?
     #endif
 
     // MARK: - List filter
+
+    private enum LibraryCollection {
+        case music
+        case lectures
+    }
 
     enum ListFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -33,6 +40,20 @@ struct ContentView: View {
 
     // MARK: - Derived
 
+    private var collectionSearch: Binding<String> {
+        switch collection {
+        case .music: return $musicSearchText
+        case .lectures: return $lectureSearchText
+        }
+    }
+
+    private var collectionSearchPrompt: Text {
+        switch collection {
+        case .music: return Text("Search Music")
+        case .lectures: return Text("Search Lectures")
+        }
+    }
+
     /// Base list of tracks per the current filter (before search ranking).
     private var baseTracks: [Track] {
         switch filter {
@@ -45,13 +66,13 @@ struct ContentView: View {
     /// The tracks to display. Search goes through `SearchEngine.rank`
     /// so typing "AOT" returns Attack on Titan tracks, etc.
     private var filteredTracks: [Track] {
-        SearchEngine.rank(searchText, in: baseTracks)
+        SearchEngine.rank(musicSearchText, in: baseTracks)
     }
 
     /// The scope to capture when the user starts playback right now. A
     /// non-empty search wins; otherwise it mirrors the filter picker.
     private var currentPlayScope: PlaybackScope {
-        let trimmed = searchText.trimmingCharacters(in: .whitespaces)
+        let trimmed = musicSearchText.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
             return .search(query: trimmed, results: filteredTracks)
         }
@@ -74,6 +95,7 @@ struct ContentView: View {
                 #if os(iOS)
                 VStack(spacing: 0) {
                     topNotice
+                    CollectionPicker(selection: $collection)
                     contentBody
                 }
                 #else
@@ -82,24 +104,32 @@ struct ContentView: View {
             }
             #if os(iOS)
             .searchable(
-                text: $searchText,
-                placement: .navigationBarDrawer(displayMode: .always)
+                text: collectionSearch,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: collectionSearchPrompt
             )
             #else
-            .searchable(text: $searchText)
+            .searchable(text: collectionSearch, prompt: collectionSearchPrompt)
             #endif
             .navigationTitle("Animenz")
             #if os(macOS)
             .navigationSubtitle(player.currentTrack?.title ?? "")
             #endif
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    filterPicker
+                #if os(macOS)
+                ToolbarItem(placement: .principal) {
+                    CollectionPicker(selection: $collection)
+                }
+                #endif
+                if collection == .music {
+                    ToolbarItem(placement: .primaryAction) {
+                        filterPicker
+                    }
                 }
             }
         }
         .background {
-            AmbientBackground(scope: player.currentScope, library: player.tracks)
+            AmbientBackground(scope: player.isPlayingLecture ? .all : player.currentScope, library: player.tracks)
                 .ignoresSafeArea()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -143,6 +173,16 @@ struct ContentView: View {
     /// the list/empty-state swap.
     @ViewBuilder
     private var contentBody: some View {
+        switch collection {
+        case .music:
+            musicBody
+        case .lectures:
+            LectureLibraryView(searchText: lectureSearchText)
+        }
+    }
+
+    @ViewBuilder
+    private var musicBody: some View {
         if player.tracks.isEmpty {
             emptyState
         } else if filteredTracks.isEmpty {
@@ -159,7 +199,7 @@ struct ContentView: View {
     @ViewBuilder
     private var bottomAccessories: some View {
         VStack(spacing: 8) {
-            if player.currentScope.isRestricted, player.currentTrack != nil {
+            if !player.isPlayingLecture, player.currentScope.isRestricted, player.currentTrack != nil {
                 ScopeIndicator(scope: player.currentScope) {
                     player.clearScope()
                 }
@@ -213,6 +253,35 @@ struct ContentView: View {
             }
     }
 
+    private struct CollectionPicker: View {
+        let selection: Binding<LibraryCollection>
+        #if os(iOS)
+        @Environment(\.isSearching) private var isSearching
+        #endif
+
+        @ViewBuilder
+        var body: some View {
+            #if os(iOS)
+            if !isSearching {
+                picker
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+            }
+            #else
+            picker.fixedSize()
+            #endif
+        }
+
+        private var picker: some View {
+            Picker("Collection", selection: selection) {
+                Text("Music").tag(LibraryCollection.music)
+                Text("Lectures").tag(LibraryCollection.lectures)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+    }
+
     private var filterPicker: some View {
         Picker("Filter", selection: $filter) {
             ForEach(ListFilter.allCases) { option in
@@ -230,12 +299,8 @@ struct ContentView: View {
             Image(systemName: "music.note.list")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
-            Text("No tracks found")
+            Text("No music yet")
                 .font(.headline)
-            Text("Add audio files to the Music folder in the app bundle.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
@@ -258,11 +323,11 @@ struct ContentView: View {
     }
 
     private var filterEmptyIcon: String {
-        searchText.isEmpty ? filter.systemImage : "magnifyingglass"
+        musicSearchText.isEmpty ? filter.systemImage : "magnifyingglass"
     }
 
     private var filterEmptyTitle: String {
-        if !searchText.isEmpty { return "No results" }
+        if !musicSearchText.isEmpty { return "No results" }
         switch filter {
         case .all: return "No tracks match"
         case .favorites: return "No favorites yet"
@@ -271,7 +336,7 @@ struct ContentView: View {
     }
 
     private var filterEmptyMessage: String {
-        if !searchText.isEmpty {
+        if !musicSearchText.isEmpty {
             return "Try a different search term. Aliases like AOT, JJK, or SAO are supported."
         }
         switch filter {

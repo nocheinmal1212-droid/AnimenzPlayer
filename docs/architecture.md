@@ -10,7 +10,7 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `PlayerViewModel` | User and system intents, queue/scope coordination, async load cancellation, and published UI state |
 | `PlaybackProgressModel` | Separately observed playback progress, so frequent engine ticks do not invalidate every coordinator observer |
 | `LibraryStore` | Bundled migration at startup and publication of Music and ordered Lecture courses in one snapshot after catalog changes |
-| `RuntimeLibrary` | Validation, installation, removal, and discovery of item packages in app-owned storage |
+| `RuntimeLibrary` | Validation, installation, removal, discovery, and transfer of item packages in app-owned storage |
 | `BundledMusicMigration` | One-time copy of bundled Music and artwork into runtime item packages |
 | `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |
@@ -43,6 +43,8 @@ Audio and artwork paths in the manifest are filenames within the item directory.
 `LibraryStore` attempts the one-time bundled Music copy before restoring playback. A failed migration keeps bundled Music available for that launch and retries next launch. The store publishes Music and Lectures together after a successful scan. The coordinator refreshes its active queue from that snapshot.
 
 An app workflow passes prepared media to `LibraryStore.install` with its manifest and UUID. The catalog validates a staged copy, then publishes it in one move. An existing item with the same UUID stays intact. Removal hides the package in one move before deleting its files. Both operations refresh the visible snapshot on success. Startup removes staging directories left by exited processes. Bundled copies can be removed once migration completes.
+
+The transfer descriptor carries a runtime item's UUID, its existing manifest, and the byte count and SHA-256 digest of each media file. This preserves lecture course identity and position across copies. Only items added at runtime are eligible for export. The receiver checks the staged bytes before publishing the package. An identical retry succeeds using the installed copy. A conflict keeps the installed package intact. The descriptor and installer work with local files. Device discovery, authenticated transport, and catalog refresh after a receive belong to the foreground sync integration.
 
 ## Search and scope
 

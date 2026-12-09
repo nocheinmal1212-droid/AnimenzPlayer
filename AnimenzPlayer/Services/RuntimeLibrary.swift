@@ -28,13 +28,13 @@ struct RuntimeLibrary {
         let courses: [Course]
     }
 
-    struct CourseMembership: Codable {
+    struct CourseMembership: Codable, Equatable {
         let id: UUID
         let title: String
         let position: Int
     }
 
-    struct Manifest: Codable {
+    struct Manifest: Codable, Equatable {
         enum Collection: String, Codable {
             case music
             case lectures
@@ -69,7 +69,7 @@ struct RuntimeLibrary {
 
     private struct Package {
         let item: Item
-        let course: CourseMembership?
+        let manifest: Manifest
     }
 
     private struct CourseEntry {
@@ -97,10 +97,14 @@ struct RuntimeLibrary {
     /// Copy prepared media into a validated package and publish it atomically.
     /// The caller retains ownership of the source files. A duplicate ID fails
     /// without replacing the item. Use `item(id:)` to check an existing ID.
-    func install(id: UUID, manifest: Manifest, audioURL: URL, artworkURL: URL?) throws {
-        guard manifest.isValid, manifest.bundledFilename == nil,
-            Self.isMediaFilename(manifest.audio, extensions: Self.audioExtensions), audioURL.isFileURL,
-            manifest.artwork.map({ Self.isMediaFilename($0, extensions: Self.artworkExtensions) }) != false,
+    func install(
+        id: UUID,
+        manifest: Manifest,
+        audioURL: URL,
+        artworkURL: URL?,
+        validateMedia: (Item) throws -> Void = { _ in }
+    ) throws {
+        guard Self.isInstallable(manifest), audioURL.isFileURL,
             (manifest.artwork == nil) == (artworkURL == nil), artworkURL?.isFileURL != false
         else { throw MutationError.invalidPackage }
 
@@ -108,6 +112,9 @@ struct RuntimeLibrary {
         let destination = packageURL(for: id)
         try withStaging { stage in
             guard try fileType(at: destination) == nil else { throw MutationError.itemAlreadyExists }
+            guard try fileType(at: audioURL) == .typeRegular,
+                try artworkURL.map({ try fileType(at: $0) == .typeRegular }) != false
+            else { throw MutationError.invalidPackage }
             let package = stage.packageURL(for: id)
             try files.createDirectory(at: package, withIntermediateDirectories: false)
             try files.copyItem(at: audioURL, to: package.appendingPathComponent(manifest.audio, isDirectory: false))
@@ -119,7 +126,48 @@ struct RuntimeLibrary {
             guard let item = stage.item(id: id), manifest.artwork == nil || item.artworkURL != nil else {
                 throw MutationError.invalidPackage
             }
-            try files.moveItem(at: package, to: destination)
+            try validateMedia(item)
+            do {
+                try files.moveItem(at: package, to: destination)
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                throw MutationError.itemAlreadyExists
+            }
+        }
+    }
+
+    func exportForTransfer(id: UUID) throws -> TransferSource {
+        guard let package = readPackage(at: packageURL(for: id)), Self.isInstallable(package.manifest),
+            (package.manifest.artwork == nil) == (package.item.artworkURL == nil)
+        else { throw TransferError.unavailableItem }
+
+        let audio = try FileFingerprint(contentsOf: package.item.audioURL)
+        let artwork = try package.item.artworkURL.map(FileFingerprint.init(contentsOf:))
+        guard audio.isValid, artwork?.isValid != false else { throw TransferError.damagedMedia }
+
+        return TransferSource(
+            descriptor: TransferDescriptor(
+                version: TransferDescriptor.currentVersion, id: id, manifest: package.manifest, audio: audio, artwork: artwork),
+            audioURL: package.item.audioURL,
+            artworkURL: package.item.artworkURL
+        )
+    }
+
+    func receiveTransfer(_ descriptor: TransferDescriptor, audioURL: URL, artworkURL: URL? = nil) throws -> TransferReceipt {
+        guard descriptor.version == TransferDescriptor.currentVersion, Self.isInstallable(descriptor.manifest),
+            descriptor.audio.isValid, descriptor.artwork?.isValid != false,
+            (descriptor.manifest.artwork == nil) == (descriptor.artwork == nil)
+        else { throw TransferError.invalidDescriptor }
+
+        do {
+            try install(id: descriptor.id, manifest: descriptor.manifest, audioURL: audioURL, artworkURL: artworkURL) { item in
+                guard try Self.mediaMatches(item, descriptor: descriptor) else { throw TransferError.damagedMedia }
+            }
+            return .installed
+        } catch MutationError.itemAlreadyExists {
+            guard let package = readPackage(at: packageURL(for: descriptor.id)), package.manifest == descriptor.manifest,
+                try Self.mediaMatches(package.item, descriptor: descriptor)
+            else { throw MutationError.itemAlreadyExists }
+            return .alreadyPresent
         }
     }
 
@@ -169,7 +217,7 @@ struct RuntimeLibrary {
         var entriesByCourse: [UUID: [CourseEntry]] = [:]
         for packageURL in packageURLs {
             guard let package = readPackage(at: packageURL) else { continue }
-            if let membership = package.course {
+            if let membership = package.manifest.course {
                 entriesByCourse[membership.id, default: []].append(CourseEntry(item: package.item, membership: membership))
             } else {
                 music.append(package.item)
@@ -243,7 +291,7 @@ struct RuntimeLibrary {
             artworkURL: artworkURL,
             bundledFilename: manifest.bundledFilename
         )
-        return Package(item: item, course: manifest.course)
+        return Package(item: item, manifest: manifest)
     }
 
     private func regularFile(named name: String, in directory: URL, extensions: Set<String>) -> URL? {
@@ -261,5 +309,16 @@ struct RuntimeLibrary {
 
     private static func isMediaFilename(_ name: String, extensions: Set<String>) -> Bool {
         isBasename(name) && extensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    private static func isInstallable(_ manifest: Manifest) -> Bool {
+        manifest.isValid && manifest.bundledFilename == nil
+            && isMediaFilename(manifest.audio, extensions: audioExtensions)
+            && manifest.artwork.map { isMediaFilename($0, extensions: artworkExtensions) } != false
+    }
+
+    private static func mediaMatches(_ item: Item, descriptor: TransferDescriptor) throws -> Bool {
+        try FileFingerprint(contentsOf: item.audioURL) == descriptor.audio
+            && item.artworkURL.map(FileFingerprint.init(contentsOf:)) == descriptor.artwork
     }
 }

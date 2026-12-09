@@ -219,7 +219,7 @@ Carry the saved resume position into per-item progress and preserve the previous
   - Do positions and favorites also follow between devices now, or only the files? Following state is also a Phase 4 candidate, and it would have to use the same transport.
   - How does the iPhone manage storage for large courses?
 - **Depends on:** C1
-- **Lead:** Tech Lead · **Status:** Ready
+- **Lead:** Tech Lead · **Status:** In progress. The local transfer package preserves item IDs, metadata, course order, and artwork, and verifies the staged files before publishing them. Foreground discovery, pairing, transfer, and physical iPhone verification follow. [Handoff 0009](docs/handoffs/0009-transfer-experience.md) tracks the open experience decisions.
 
 ### C3 Download from YouTube in the Mac app
 
@@ -385,3 +385,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's approval of the Foundation checkpoint. · F1–F7 were complete and F8 was deferred. The approval clears the Foundation merge gate. C1 is the next library goal, with existing-data migration subject to the Irreversible change checkpoint.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for C1 implementation and verification with synthetic fixtures. · The [C1 migration checkpoint](#c1-migration-checkpoint) describes source and saved-state preservation. An upgrade on the Maintainer's devices remains a separate step.
 - 2026-12-09 · Tech Lead · Completed C1 verification with synthetic fixtures. · Foreground Mac checks passed for collection switching, lecture playback, scrubbing, and Music search scope and shortcuts. The Mac and iPhone review captures are in [handoff 0008](docs/handoffs/0008-runtime-library-review.md).
+- 2026-12-09 · Tech Lead · Started C2 with the local transfer package. · Synthetic libraries exercise metadata and artwork transfer, course order, retries, and rejection of damaged files before publication. [Handoff 0009](docs/handoffs/0009-transfer-experience.md) requests the remaining product decisions.

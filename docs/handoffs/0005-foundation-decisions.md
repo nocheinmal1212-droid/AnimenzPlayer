@@ -2,7 +2,7 @@
 
 - **From → To:** Tech Lead → Design Owner
 - **Goals:** F5, F7
-- **Status:** Open (2026-12-08, F5 verified with fixtures, F7 device checks passed by Maintainer waiver, release display decision pending from the Design Owner)
+- **Status:** Closed (2026-12-08, release display implemented and verified for F7)
 
 ## Context
 
@@ -13,6 +13,8 @@ The migration passed the full test suite on Mac and iPhone Simulator using synth
 ## Decision requested from the Design Owner
 
 Specify where the installed version should appear on Mac and iPhone and what it should say. Decide whether the iPhone app should also show the exact expiration date from its signed provisioning profile. The [release routine](../releasing.md) embeds the commit and build number in both app bundles and reads the exact expiry from the signed iPhone build.
+
+The decision is in [handoff 0006](0006-release-display.md). See [handoff 0007](0007-release-display-review.md) for the implementation evidence.
 
 ## F7 device verification waiver
 

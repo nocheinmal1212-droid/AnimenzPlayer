@@ -37,6 +37,12 @@ for release_plist in "$release_mac_app/Contents/Info.plist" "$release_iphone_app
 done
 ```
 
+## Find the installed build and deadline
+
+On Mac, choose **About AnimenzPlayer** from the app menu to see the version, build number, and short commit. On iPhone, launch the app once after installing it, then open **Settings → Apps → AnimenzPlayer** and look under **About**. The **Install expires** row shows the provisioning profile's deadline in local time. Builds without an embedded commit show **Development build**.
+
+The iPhone app shows a reinstall reminder when you launch it or return to it during the last 48 hours. Dismiss the reminder to hide it until the next local calendar day. Use the same in-place reinstall routine when the reminder appears.
+
 ## Check the iPhone expiration date
 
 Read the exact profile date from the signed iPhone app and keep it with the release record. A Personal Team profile can predate installation, so adding seven days to the install date can give the wrong deadline.

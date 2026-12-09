@@ -104,6 +104,7 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Platforms | iOS and macOS, deployment target 26.2. |
 | Toolchain | Xcode 26.2 or later. |
 | Signing | Free Personal Team (no paid developer program membership). Use only capabilities a Personal Team supports: no iCloud (CloudKit, documents, key-value storage) and no push. iPhone installs expire after 7 days and need a rebuild and reinstall. Always reinstall over the existing app; never delete it to fix signing, because that erases the on-device library and saved state. Keep the bundle identifier stable. |
+| Release information | The Mac About panel and iPhone Settings show the version, build, and commit. The iPhone reads the deadline from its embedded provisioning profile and reminds the listener during the final 48 hours. See [Releasing](docs/releasing.md). |
 | Project | `AnimenzPlayer.xcodeproj`, shared scheme `AnimenzPlayer`. App and test folders are filesystem-synchronized: new files in `AnimenzPlayer/` or `AnimenzPlayerTests/` join their targets automatically. |
 | Source layout | `AnimenzPlayer/{App,Models,Services,ViewModels,Views}`, tests in `AnimenzPlayerTests/`. |
 | Test (macOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=macOS' DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test` |

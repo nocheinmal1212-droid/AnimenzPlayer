@@ -169,7 +169,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - The Maintainer can see when the current iPhone install will expire before it does.
   - Until C1 lands, the routine also covers today's bundled music.
 - **Depends on:** F1 for the release routine, F5 for preservation checks on the Maintainer's devices.
-- **Lead:** Tech Lead · **Status:** In progress. The [release routine](docs/releasing.md) embeds the commit and build number. Both signed bundles were verified with the actual music library. The [device checks passed by Maintainer waiver](docs/handoffs/0005-foundation-decisions.md#f7-device-verification-waiver). The [Design Owner's release display decision](docs/handoffs/0005-foundation-decisions.md#decision-requested-from-the-design-owner) is pending.
+- **Lead:** Tech Lead · **Status:** Done. The [release routine](docs/releasing.md) embeds the commit and build number. Both signed bundles were verified with the actual music library. The [device checks passed by Maintainer waiver](docs/handoffs/0005-foundation-decisions.md#f7-device-verification-waiver). The [release display](docs/handoffs/0007-release-display-review.md) was verified on Mac and in the iPhone Simulator, and a signed iPhone build contained the expiry row and its provisioning profile.
 
 ### F8 The compiler checks concurrency safety
 
@@ -178,6 +178,8 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Open questions:** What does it cost to adopt stricter checking or a newer language mode? Is it worth doing in one step or incrementally? The Tech Lead may defer this goal with a logged rationale.
 - **Depends on:** F4
 - **Lead:** Tech Lead · **Status:** Provisional (deferred from Foundation)
+
+**Foundation checkpoint: Awaiting Maintainer.** F1–F7 are complete and F8 is deferred. Maintainer approval clears the gate for merging Phase 2 and Phase 3 implementation.
 
 ---
 
@@ -373,3 +375,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for F5 implementation with synthetic fixtures. F7 device verification follows F5. · Existing favorites, history, and resume records store absolute paths and can become unresolved when an app replacement moves the bundled files. The approved design keeps the original file intact and stages new state separately. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md).
 - 2026-12-08 · Tech Lead · Deferred F8 from Foundation and retained its provisional status. · Handoff 0001 leaves compiler concurrency adoption provisional. Xcode 26.6 reports Swift 6 isolation warnings in the existing app and test sources, and the Foundation work retains Swift 5 language mode.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's waiver of F7's Mac and iPhone in-place upgrade checks, including the iPhone reinstall after expiration. The checks count as passed for F7. · Both signed builds were verified with the actual library. The skipped device checks leave saved-state preservation on the Maintainer's installations unverified. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md#f7-device-verification-waiver).
+- 2026-12-08 · Tech Lead · Completed F7 and reached the Foundation checkpoint. · [Handoff 0007](docs/handoffs/0007-release-display-review.md) records the Mac and iPhone captures, signed iPhone bundle inspection, and both full test suites. The device-upgrade waiver carries forward.

@@ -27,8 +27,23 @@ jobs:
           xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
             -destination 'platform=macOS' \
             DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
+      - name: Boot iPhone Simulator
+        id: boot
+        timeout-minutes: 5
+        run: |
+          simulator_udid=$(xcrun simctl list --json devices available | jq -er '
+            (.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-2"] // [])
+            | map(select(.name == "iPhone 16e"))
+            | if length == 1 then .[0].udid
+              else error("Expected one iPhone 16e with iOS 26.2") end
+          ')
+          xcrun simctl bootstatus "$simulator_udid" -b
+          printf 'simulator_udid=%s\n' "$simulator_udid" >> "$GITHUB_OUTPUT"
       - name: Test iPhone Simulator
+        timeout-minutes: 10
+        env:
+          SIMULATOR_UDID: ${{ steps.boot.outputs.simulator_udid }}
         run: |
           xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -destination-timeout 60 \
             DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test

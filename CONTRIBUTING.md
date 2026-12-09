@@ -44,7 +44,7 @@ The project uses four-space indentation and a 140-column wrap target. The linter
 
 ## Pull request checks
 
-The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the iOS 26.5 simulator. The commands above use ad hoc signing for the test builds, so the runner needs no Personal Team certificate. The result appears under **Checks** on the pull request.
+The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the minimum supported iOS 26.2 simulator. The commands above use ad hoc signing for the test builds, so the runner needs no Personal Team certificate. The result appears under **Checks** on the pull request.
 
 ## Manual checks
 

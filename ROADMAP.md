@@ -179,7 +179,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Depends on:** F4
 - **Lead:** Tech Lead · **Status:** Provisional (deferred from Foundation)
 
-**Foundation checkpoint: Awaiting Maintainer.** F1–F7 are complete and F8 is deferred. Maintainer approval clears the gate for merging Phase 2 and Phase 3 implementation.
+**Foundation checkpoint: Approved on 2026-12-08.** F1–F7 are complete and F8 is deferred. This approval clears the Foundation merge gate. Later work follows its goal dependencies and the other checkpoints.
 
 ---
 
@@ -201,7 +201,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - The Maintainer's existing music library, favorites, and history from the current build carry over intact, proven with a fixture test.
   - Existing music behavior tests pass unchanged or are deliberately updated.
 - **Depends on:** F4, F5
-- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint) · The *Irreversible change* checkpoint applies to migrating existing data.
+- **Lead:** Tech Lead · **Status:** Ready · The *Irreversible change* checkpoint applies to migrating existing data.
 
 ### C2 The iPhone sees what the Mac downloaded
 
@@ -213,7 +213,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - Do positions and favorites also follow between devices now, or only the files? Following state is also a Phase 4 candidate, and it would have to use the same transport.
   - How does the iPhone manage storage for large courses?
 - **Depends on:** C1
-- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint)
+- **Lead:** Tech Lead · **Status:** Ready
 
 ### C3 Download from YouTube in the Mac app
 
@@ -231,7 +231,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - Tests cover the flow without touching the network.
 - **Open questions:** How the tool is supplied and how this fits the Mac app's sandboxing. The Tech Lead decides and records the decision in *Project facts*.
 - **Depends on:** C1
-- **Lead:** Tech Lead (the Design Owner supplies the flow's UX by handoff) · **Status:** Ready (after the Foundation checkpoint)
+- **Lead:** Tech Lead (the Design Owner supplies the flow's UX by handoff) · **Status:** Ready
 
 ### C4 Listening controls fit long audio
 
@@ -247,7 +247,7 @@ Turn the app from a player for a bundled music library into a player for two par
   - The interval and speed logic has tests.
 - **Note:** Whether Music also shows skip and speed controls is a U1 decision. Until then they are hidden for Music.
 - **Depends on:** C1, F4
-- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint)
+- **Lead:** Tech Lead · **Status:** Ready
 
 ### C5 A name and icon that fit the app
 
@@ -376,3 +376,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Deferred F8 from Foundation and retained its provisional status. · Handoff 0001 leaves compiler concurrency adoption provisional. Xcode 26.6 reports Swift 6 isolation warnings in the existing app and test sources, and the Foundation work retains Swift 5 language mode.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's waiver of F7's Mac and iPhone in-place upgrade checks, including the iPhone reinstall after expiration. The checks count as passed for F7. · Both signed builds were verified with the actual library. The skipped device checks leave saved-state preservation on the Maintainer's installations unverified. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md#f7-device-verification-waiver).
 - 2026-12-08 · Tech Lead · Completed F7 and reached the Foundation checkpoint. · [Handoff 0007](docs/handoffs/0007-release-display-review.md) records the Mac and iPhone captures, signed iPhone bundle inspection, and both full test suites. The device-upgrade waiver carries forward.
+- 2026-12-08 · Tech Lead · Recorded the Maintainer's approval of the Foundation checkpoint. · F1–F7 were complete and F8 was deferred. The approval clears the Foundation merge gate. C1 is the next library goal, with existing-data migration subject to the Irreversible change checkpoint.

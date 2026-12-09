@@ -19,6 +19,7 @@ final class MockPlaybackEngine: PlaybackEngine {
     // Configurable failure modes.
     var loadError: Error?
     var loadSuspension: ((URL) async throws -> Void)?
+    var onSeek: (() -> Void)?
     var simulatedDuration: Double = 180
 
     // Callbacks
@@ -58,6 +59,7 @@ final class MockPlaybackEngine: PlaybackEngine {
         seekTargets.append(time)
         currentTime = time
         onTimeChange?(time)
+        onSeek?()
     }
 
     func stop() {

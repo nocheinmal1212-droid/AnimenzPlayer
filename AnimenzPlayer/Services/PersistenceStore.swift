@@ -24,8 +24,7 @@ final class PersistenceStore: ObservableObject {
         /// URLs the user has hearted. Stored as Set for O(1) membership;
         /// Codable handles Set<URL> natively.
         var favorites: Set<URL> = []
-        /// Most-recently-played track URLs, newest first. Capped — see
-        /// `PlayerViewModel.recordPlay(_:)`.
+        /// Most-recently-played track URLs, newest first. Capped by `LibraryListeningState`.
         var recentlyPlayed: [URL] = []
 
         // MARK: Scope and background state

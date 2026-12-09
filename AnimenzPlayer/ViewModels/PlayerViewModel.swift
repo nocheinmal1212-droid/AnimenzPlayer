@@ -1,11 +1,8 @@
 import Foundation
 import Combine
 
-/// Coordinates the library, playback engine, play queue, and persistence.
-/// This class is deliberately thin — all the real logic lives in the
-/// collaborators so each can be tested and evolved independently.
-///
-/// All `@Published` state is consumed directly by SwiftUI views.
+/// Routes user and system intents to the queue and playback engine, and
+/// publishes the resulting state for SwiftUI.
 @MainActor
 final class PlayerViewModel: ObservableObject {
     // MARK: - UI state
@@ -19,7 +16,7 @@ final class PlayerViewModel: ObservableObject {
         didSet {
             guard isShuffled != queue.isShuffled else { return }
             queue.setShuffled(isShuffled)
-            persistence.update { $0.isShuffled = isShuffled }
+            session.saveShuffle(isShuffled)
         }
     }
 
@@ -44,21 +41,15 @@ final class PlayerViewModel: ObservableObject {
     @Published var repeatMode: RepeatMode = .off {
         didSet {
             guard oldValue != repeatMode else { return }
-            persistence.update { $0.repeatMode = repeatMode }
+            session.saveRepeatMode(repeatMode)
         }
     }
 
-    /// Favorited track URLs. `@Published` so the UI updates when favorites change.
-    @Published private(set) var favorites: Set<URL> = []
-
-    /// Most-recently-played URLs, newest first. Mirrored from persistence.
-    @Published private(set) var recentlyPlayed: [URL] = []
+    var favorites: Set<URL> { listeningState.favorites }
+    var recentlyPlayed: [URL] { listeningState.recentlyPlayed }
 
     /// Exposed so views can observe the countdown / start / stop.
     let sleepTimer: SleepTimer
-
-    /// Maximum number of `recentlyPlayed` entries.
-    private let recentlyPlayedCap = 50
 
     // MARK: - Playback scope
 
@@ -72,16 +63,13 @@ final class PlayerViewModel: ObservableObject {
 
     private let library: LibraryStore
     private let engine: PlaybackEngine
-    private let persistence: PersistenceStore
+    private let session: PlaybackSessionStore
+    private let listeningState: LibraryListeningState
+    private let nowPlaying: NowPlayingController
     private var queue = PlayQueue()
 
-    // MARK: - System integration collaborators
-
-    private let nowPlaying: NowPlayingController
-
     private var cancellables: Set<AnyCancellable> = []
-    private var positionWriteThrottle: Int = -1
-    private var playbackTask: Task<Void, Never>?
+    private(set) var playbackTask: Task<Void, Never>?
     private var playbackRequest = 0
     private var shouldAutoplay = false
 
@@ -100,15 +88,26 @@ final class PlayerViewModel: ObservableObject {
     ) {
         self.library = library
         self.engine = engine
-        self.persistence = persistence
+        self.session = PlaybackSessionStore(persistence: persistence)
+        self.listeningState = LibraryListeningState(persistence: persistence)
         self.nowPlaying = nowPlaying
         self.sleepTimer = sleepTimer
 
         bindEngine()
         bindLibrary()
-        bindWave2()
-        bindWave3()
-        restoreFromPersistence()
+        bindSystemIntents()
+        nowPlaying.observePlayback(
+            track: $currentTrack,
+            isPlaying: $isPlaying,
+            progress: progressModel.$progress,
+            currentMetadata: { [weak self] in
+                guard let self else { return nil }
+                return (self.currentTrack?.id, self.duration)
+            }
+        )
+        session.observeScope($currentScope)
+        observeLibraryReloads()
+        restorePlayback()
     }
 
     /// Convenience initializer for the standard runtime configuration. The
@@ -191,7 +190,7 @@ final class PlayerViewModel: ObservableObject {
         // iOS Music and the original app's behavior.
         if progress > 3 {
             Task { await engine.seek(to: 0) }
-            progressModel.progress = 0  // was: progress = 0
+            progressModel.progress = 0
             return
         }
         guard let track = queue.retreat() else { return }
@@ -200,7 +199,7 @@ final class PlayerViewModel: ObservableObject {
 
     func seek(to time: Double, source: String = "interface") {
         logContext("intent.seek", ["source": source, "target": String(time)])
-        progressModel.progress = time  // was: progress = time
+        progressModel.progress = time
         Task { await engine.seek(to: time) }
     }
 
@@ -216,26 +215,17 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func toggleFavorite(_ track: Track) {
-        if favorites.contains(track.url) {
-            favorites.remove(track.url)
-        } else {
-            favorites.insert(track.url)
+        if listeningState.toggleFavorite(track) {
             Haptics.play(.success)
         }
-        let snapshot = favorites
-        persistence.update { $0.favorites = snapshot }
     }
 
-    /// Convenience accessor: Tracks whose URL is in `favorites`, in library order.
     var favoriteTracks: [Track] {
-        tracks.filter { favorites.contains($0.url) }
+        listeningState.favoriteTracks(in: tracks)
     }
 
-    /// Recently-played tracks that still resolve against the current library,
-    /// newest first, deduplicated.
     var recentlyPlayedTracks: [Track] {
-        let byURL = Dictionary(uniqueKeysWithValues: tracks.map { ($0.url, $0) })
-        return recentlyPlayed.compactMap { byURL[$0] }
+        listeningState.recentlyPlayedTracks(in: tracks)
     }
 
     func startSleepTimer(_ mode: SleepTimer.Mode) {
@@ -289,11 +279,7 @@ final class PlayerViewModel: ObservableObject {
     /// Call from `ScenePhase == .background` (or app termination on macOS) to
     /// make sure last-position state hits disk before the process is snapshotted.
     func flushPendingState() {
-        persistence.update {
-            $0.lastTrackURL = currentTrack?.url
-            $0.lastPosition = progress
-        }
-        persistence.flush()
+        session.flush(track: currentTrack, position: progress)
     }
 
     // MARK: - Engine wiring
@@ -301,8 +287,8 @@ final class PlayerViewModel: ObservableObject {
     private func bindEngine() {
         engine.onTimeChange = { [weak self] time in
             guard let self else { return }
-            self.progressModel.progress = time  // was: self.progress = time
-            self.persistPositionIfDue(time)
+            self.progressModel.progress = time
+            self.session.savePositionIfDue(time)
         }
         engine.onDurationChange = { [weak self] dur in
             self?.duration = dur
@@ -313,15 +299,19 @@ final class PlayerViewModel: ObservableObject {
             self.isPlaying = playing || (self.playbackTask != nil && self.shouldAutoplay)
         }
         engine.onFinish = { [weak self] in
-            self?.next()
+            self?.handleTrackFinished()
         }
         engine.onError = { [weak self] err in
-            self?.logContext("coordinator.error", ["type": Self.errorKind(err)])
+            self?.logContext("coordinator.error", PlayerDiagnosticsContext.errorFields(err))
             self?.currentError = err
         }
     }
 
     private func bindLibrary() {
+        listeningState.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
         // When the library finishes (re-)scanning, refresh the queue while
         // preserving the currently-playing track if it survived the rescan.
         library.$tracks
@@ -333,14 +323,7 @@ final class PlayerViewModel: ObservableObject {
 
     // MARK: - System integration bindings
 
-    /// Wires remote commands, interruptions, timers, and Now Playing state.
-    /// Replaces `bindEngine`'s default finish callback with repeat-aware logic.
-    private func bindWave2() {
-        // Override the default onFinish with repeat-aware logic.
-        engine.onFinish = { [weak self] in
-            self?.handleTrackFinished()
-        }
-
+    private func bindSystemIntents() {
         // Route remote-control events (headphones, lock screen, Control Center,
         // etc.) into the existing intents.
         nowPlaying.onCommand = { [weak self] intent in
@@ -381,57 +364,10 @@ final class PlayerViewModel: ObservableObject {
             self?.pausePlayback()
             Haptics.play(.warning)
         }
-
-        // When the now-playing state changes, keep the MediaPlayer data
-        // dict in sync. We observe @Published properties via Combine rather
-        // than sprinkling calls at every state-change site. Throttled to 1Hz
-        // because the engine's time observer fires at 4Hz and Lock Screen
-        // scrub accuracy doesn't benefit from more than once per second.
-        Publishers.CombineLatest($isPlaying, progressModel.$progress)
-            .throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)
-            .sink { [weak self] playing, time in
-                self?.nowPlaying.updatePlaybackState(
-                    isPlaying: playing,
-                    elapsedTime: time,
-                    rate: playing ? 1.0 : 0.0
-                )
-            }
-            .store(in: &cancellables)
-
-        // When the current track changes, push new metadata (with artwork)
-        // into Now Playing.
-        $currentTrack
-            .removeDuplicates()
-            .sink { [weak self] track in
-                guard let self else { return }
-                Task { await self.refreshNowPlayingMetadata(for: track) }
-            }
-            .store(in: &cancellables)
     }
 
-    // MARK: - Scope bindings
-
-    /// Wires scope persistence and library-change handling.
-    ///
-    /// Two responsibilities:
-    /// 1. Persist scope changes to disk (query only; results are re-derived).
-    /// 2. Re-apply scope if the library is reloaded mid-session.
-    ///    Uses `dropFirst()` to skip the
-    ///    initial library value, which is already handled by
-    ///    `restoreFromPersistence()`.
-    private func bindWave3() {
-        $currentScope
-            .dropFirst()
-            .sink { [weak self] scope in
-                guard let self else { return }
-                let query: String? = {
-                    if case .search(let q, _) = scope { return q }
-                    return nil
-                }()
-                self.persistence.update { $0.lastScopeQuery = query }
-            }
-            .store(in: &cancellables)
-
+    /// The initial library snapshot is handled by restoration.
+    private func observeLibraryReloads() {
         library.$tracks
             .dropFirst()
             .sink { [weak self] _ in
@@ -472,69 +408,24 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    private func refreshNowPlayingMetadata(for track: Track?) async {
-        guard let track else {
-            nowPlaying.update(track: nil, artwork: nil, duration: 0)
-            return
-        }
-        let artwork = await ArtworkCache.image(for: track, size: .full)
-        // Racing: another track-change may have fired while we were loading.
-        guard currentTrack?.id == track.id else { return }
-        nowPlaying.update(track: track, artwork: artwork, duration: duration)
-    }
+    private func restorePlayback() {
+        let state = session.restoration(in: tracks)
 
-    /// Records a track in recently-played, newest first, deduplicated, capped.
-    private func recordPlay(_ track: Track) {
-        var list = recentlyPlayed
-        list.removeAll(where: { $0 == track.url })
-        list.insert(track.url, at: 0)
-        if list.count > recentlyPlayedCap {
-            list = Array(list.prefix(recentlyPlayedCap))
-        }
-        recentlyPlayed = list
-        let snapshot = list
-        persistence.update { $0.recentlyPlayed = snapshot }
-    }
-
-    private func restoreFromPersistence() {
-        let state = persistence.state
-
-        // Setting this triggers didSet, which updates the queue and writes
-        // the same value back to persistence (harmless — debounced, identical).
+        // These setters also restore queue shuffle and re-save the same preferences.
         if isShuffled != state.isShuffled {
             isShuffled = state.isShuffled
         }
-
-        // Restore preferences and history.
         if repeatMode != state.repeatMode {
-            repeatMode = state.repeatMode  // triggers didSet; same harmless self-write
+            repeatMode = state.repeatMode
         }
-        favorites = state.favorites
-        recentlyPlayed = state.recentlyPlayed
-
-        // Restore search scope.
-        // Re-apply a saved search scope, if any. If the query no longer
-        // resolves to any tracks (e.g. the library changed), fall back to
-        // `.all` silently. Non-search scopes (.favorites, .recent) are
-        // ephemeral per session by design — scope persistence is about the
-        // restricted-playback experience not being lost on relaunch, and
-        // those two scopes are fully derivable from other saved state.
-        if let query = state.lastScopeQuery {
-            let results = SearchEngine.rank(query, in: library.tracks)
-            if !results.isEmpty {
-                queue.setTracks(results, preservingCurrent: true)
-                currentScope = .search(query: query, results: results)
-            }
+        if case .search(_, let results) = state.scope {
+            queue.setTracks(results, preservingCurrent: true)
+            currentScope = state.scope
         }
 
-        guard let url = state.lastTrackURL,
-            let track = tracks.first(where: { $0.url == url })
-        else {
-            return
-        }
+        guard let track = state.lastTrack else { return }
 
         // Prime the player with the last track at its last position, paused.
-        // The UI shows the player bar with the track ready to resume.
         queue.jump(to: track)
         let position = state.lastPosition
 
@@ -578,8 +469,7 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    /// Called from `bindWave3` when the library's tracks change after init.
-    /// Rebuilds the queue from the current scope so playback never points at
+    /// Rebuilds the queue after a library rescan so playback never points at
     /// stale URLs. For `.search`, re-ranks with the new library; if nothing
     /// matches any more, silently drops back to `.all`.
     private func reapplyScopeAfterLibraryChange() {
@@ -602,25 +492,16 @@ final class PlayerViewModel: ObservableObject {
 
     // MARK: - Diagnostics
 
-    private static func errorKind(_ error: PlayerError) -> String {
-        switch error {
-        case .loadFailed: return "loadFailed"
-        case .playbackFailed: return "playbackFailed"
-        case .noTracksAvailable: return "noTracksAvailable"
-        }
-    }
-
     private func logContext(_ event: String, _ extra: [String: String] = [:]) {
-        PlaybackDiagnostics.record(
-            event,
-            [
-                "displayedTrack": PlaybackDiagnostics.trackID(currentTrack?.url),
-                "queueTrack": PlaybackDiagnostics.trackID(queue.current?.url),
-                "queuePosition": String(queue.position), "queueCount": String(queue.count),
-                "repeatMode": String(describing: repeatMode), "shuffled": String(isShuffled),
-                "reportedPlaying": String(isPlaying), "position": String(progress),
-                "sleepTimer": String(describing: sleepTimer.mode),
-            ].merging(extra) { _, new in new })
+        PlayerDiagnosticsContext(
+            displayedTrack: currentTrack,
+            queue: queue,
+            repeatMode: repeatMode,
+            isShuffled: isShuffled,
+            isPlaying: isPlaying,
+            position: progress,
+            timerMode: sleepTimer.mode
+        ).record(event, fields: extra)
     }
 
     #if os(macOS)
@@ -658,12 +539,8 @@ final class PlayerViewModel: ObservableObject {
             if shouldAutoplay { engine.play() }
             currentTrack = track
             progress = 0
-            persistence.update {
-                $0.lastTrackURL = track.url
-                $0.lastPosition = 0
-            }
-            // Record this in the recently-played list.
-            recordPlay(track)
+            session.saveTrack(track, position: 0)
+            listeningState.recordPlay(track)
             logContext("coordinator.load_committed", context)
         } catch is CancellationError {
             logContext("coordinator.load_cancelled", context)
@@ -671,7 +548,7 @@ final class PlayerViewModel: ObservableObject {
             guard revision == playbackRequest else { return }
             shouldAutoplay = false
             isPlaying = false
-            logContext("coordinator.load_failed", context.merging(["type": Self.errorKind(error)]) { _, new in new })
+            logContext("coordinator.load_failed", context.merging(PlayerDiagnosticsContext.errorFields(error)) { _, new in new })
             currentError = error
         } catch {
             guard revision == playbackRequest else { return }
@@ -680,15 +557,5 @@ final class PlayerViewModel: ObservableObject {
             logContext("coordinator.load_failed", context.merging(PlaybackDiagnostics.errorFields(error)) { _, new in new })
             currentError = .loadFailed(url: track.url, error: error)
         }
-    }
-
-    /// Persist playback position about once per 5 seconds. Cheap enough that
-    /// losing the app to a crash still leaves the user within 5s of where
-    /// they were.
-    private func persistPositionIfDue(_ time: Double) {
-        let bucket = Int(time) / 5
-        guard bucket != positionWriteThrottle else { return }
-        positionWriteThrottle = bucket
-        persistence.update { $0.lastPosition = time }
     }
 }

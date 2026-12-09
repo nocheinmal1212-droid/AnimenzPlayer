@@ -1,6 +1,7 @@
 import Foundation
 import MediaPlayer
 import AVFoundation
+import Combine
 
 #if os(iOS)
 import UIKit
@@ -45,6 +46,7 @@ final class NowPlayingController {
 
     private var observerTokens: [NSObjectProtocol] = []
     private var commandTargets: [(MPRemoteCommand, Any)] = []
+    private var playbackObservations: Set<AnyCancellable> = []
 
     init() {
         registerCommands()
@@ -66,7 +68,38 @@ final class NowPlayingController {
         }
     }
 
-    // MARK: - Public: state sync
+    // MARK: - Playback state sync
+
+    func observePlayback(
+        track: Published<Track?>.Publisher,
+        isPlaying: Published<Bool>.Publisher,
+        progress: Published<Double>.Publisher,
+        currentMetadata: @escaping () -> (trackID: Track.ID?, duration: Double)?
+    ) {
+        // The engine reports at 4 Hz. System controls need at most 1 Hz.
+        Publishers.CombineLatest(isPlaying, progress)
+            .throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)
+            .sink { [weak self] playing, time in
+                self?.updatePlaybackState(isPlaying: playing, elapsedTime: time, rate: playing ? 1.0 : 0.0)
+            }
+            .store(in: &playbackObservations)
+
+        track.removeDuplicates()
+            .sink { [weak self] track in
+                Task { [weak self] in
+                    guard let self else { return }
+                    guard let track else {
+                        self.update(track: nil, artwork: nil, duration: 0)
+                        return
+                    }
+                    let artwork = await ArtworkCache.image(for: track, size: .full)
+                    // A newer selection can arrive while artwork loads.
+                    guard let metadata = currentMetadata(), metadata.trackID == track.id else { return }
+                    self.update(track: track, artwork: artwork, duration: metadata.duration)
+                }
+            }
+            .store(in: &playbackObservations)
+    }
 
     /// Pushes the current track's metadata into Now Playing. Call on every
     /// track change.
@@ -97,9 +130,7 @@ final class NowPlayingController {
         info.nowPlayingInfo = dict
     }
 
-    /// Updates the playback state and current time without replacing the
-    /// whole info dict — cheap enough to call on every progress tick but
-    /// we only actually call it on play/pause/seek transitions.
+    /// Updates elapsed time and transport state while preserving track metadata.
     func updatePlaybackState(isPlaying: Bool, elapsedTime: Double, rate: Double) {
         var dict = info.nowPlayingInfo ?? [:]
         dict[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedTime

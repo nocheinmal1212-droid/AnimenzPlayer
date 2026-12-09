@@ -22,10 +22,12 @@ From a fresh clone, run both suites from the repository root:
 
 ```sh
 xcodebuild -project AnimenzPlayer.xcodeproj \
-  -scheme AnimenzPlayer -destination 'platform=macOS' test
+  -scheme AnimenzPlayer -destination 'platform=macOS' \
+  DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
 
 xcodebuild -project AnimenzPlayer.xcodeproj \
-  -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test
+  -scheme AnimenzPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+  DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
 ```
 
 Use full Xcode as the active developer directory. If your system selects Command Line Tools, set `DEVELOPER_DIR` to your Xcode app's `Contents/Developer` directory for the command. Install an iOS 26.2 or newer simulator runtime and use `xcrun simctl list devices available` to pick an installed iPhone model and OS if the example destination is unavailable. My Mac and iOS Simulator use local signing. Physical-device builds require your own signing configuration.
@@ -42,7 +44,7 @@ The project uses four-space indentation and a 140-column wrap target. The linter
 
 ## Pull request checks
 
-The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the iOS 26.5 simulator. The result appears under **Checks** on the pull request.
+The Verify workflow runs the Swift style check and both test suites on `macos-26` using Xcode 26.6 and the iOS 26.5 simulator. The commands above use ad hoc signing for the test builds, so the runner needs no Personal Team certificate. The result appears under **Checks** on the pull request.
 
 ## Manual checks
 

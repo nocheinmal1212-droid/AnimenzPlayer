@@ -119,6 +119,7 @@
 				8AD8CD6C2F94DC18007143C5 /* Sources */,
 				8AD8CD6D2F94DC18007143C5 /* Frameworks */,
 				8AD8CD6E2F94DC18007143C5 /* Resources */,
+				8A4BB6C02F9B2BE0007143C5 /* Prepare iPhone Settings */,
 			);
 			buildRules = (
 			);
@@ -190,6 +191,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		8A4BB6C02F9B2BE0007143C5 /* Prepare iPhone Settings */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/prepare-ios-settings.sh",
+				"$(SRCROOT)/scripts/ios-settings.plist",
+			);
+			name = "Prepare iPhone Settings";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Settings.bundle",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Settings.bundle/Root.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /bin/sh \"$SCRIPT_INPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		8A0EC3892F9894F30053C4D5 /* Sources */ = {

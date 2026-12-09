@@ -1,11 +1,17 @@
 import SwiftUI
 
+#if os(macOS)
+import AppKit
+#endif
+
 @main
 struct AnimenzPlayerApp: App {
     @StateObject private var player = PlayerViewModel()
 
     #if os(macOS)
     init() { MacPlaybackDiagnostics.shared.start() }
+    #elseif os(iOS)
+    init() { ReleaseSettings.refresh() }
     #endif
 
     var body: some Scene {
@@ -18,9 +24,8 @@ struct AnimenzPlayerApp: App {
         }
         #if os(macOS)
         .windowStyle(.hiddenTitleBar)
-        // macOS menu-bar commands with keyboard shortcuts.
-        // Grouped under a "Playback" menu so they're discoverable.
         .commands {
+            ReleaseAboutCommands()
             PlaybackCommands(player: player)
         }
         #endif
@@ -28,6 +33,26 @@ struct AnimenzPlayerApp: App {
 }
 
 #if os(macOS)
+
+private struct ReleaseAboutCommands: Commands {
+    var body: some Commands {
+        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? ProcessInfo.processInfo.processName
+        CommandGroup(replacing: .appInfo) {
+            Button("About \(appName)") {
+                let release = ReleaseInformation.current
+                let credits = release.commit.map { "Commit \($0)" } ?? release.commitDisplayValue
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = .center
+                NSApplication.shared.orderFrontStandardAboutPanel(options: [
+                    .credits: NSAttributedString(
+                        string: credits,
+                        attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .paragraphStyle: paragraph]
+                    )
+                ])
+            }
+        }
+    }
+}
 
 /// Playback commands for the macOS menu bar.
 ///

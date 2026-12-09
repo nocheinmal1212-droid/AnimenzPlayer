@@ -7,6 +7,10 @@ struct ContentView: View {
     @EnvironmentObject var player: PlayerViewModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var searchText = ""
+    #if os(iOS)
+    @AppStorage("releaseExpiryReminderDismissedAt") private var reminderDismissedAt: Double?
+    @State private var expiryDeadline: String?
+    #endif
 
     // MARK: - List filter
 
@@ -67,7 +71,14 @@ struct ContentView: View {
         // See docs/architecture.md for these layout constraints.
         NavigationStack {
             ZStack {
+                #if os(iOS)
+                VStack(spacing: 0) {
+                    topNotice
+                    contentBody
+                }
+                #else
                 contentBody
+                #endif
             }
             #if os(iOS)
             .searchable(
@@ -102,20 +113,21 @@ struct ContentView: View {
             .spring(duration: 0.45, bounce: 0.15),
             value: player.currentTrack != nil
         )
+        #if os(macOS)
         .overlay(alignment: .top) {
             if let error = player.currentError {
-                ErrorBanner(error: error) { player.currentError = nil }
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .task(id: error.id) {
-                        try? await Task.sleep(for: .seconds(5))
-                        if player.currentError?.id == error.id {
-                            player.currentError = nil
-                        }
-                    }
+                errorNotice(error)
             }
         }
+        #endif
         .animation(.spring(duration: 0.3), value: player.currentError?.id)
+        #if os(iOS)
+        .onChange(of: scenePhase, initial: true) { _, newPhase in
+            if newPhase == .active {
+                refreshExpiryReminder()
+            }
+        }
+        #endif
         .onChange(of: scenePhase) { _, newPhase in
             PlaybackDiagnostics.record("scene.changed", ["phase": String(describing: newPhase)])
             if newPhase == .background || newPhase == .inactive {
@@ -126,8 +138,8 @@ struct ContentView: View {
 
     // MARK: - Content
 
-    /// The conditional content region. Lives inside a ZStack in `body` so
-    /// modifiers like `.searchable` and `.toolbar` on the ZStack survive
+    /// The conditional content region. Lives inside a stable host in `body` so
+    /// modifiers like `.searchable` and `.toolbar` on the host survive
     /// the list/empty-state swap.
     @ViewBuilder
     private var contentBody: some View {
@@ -162,6 +174,44 @@ struct ContentView: View {
     }
 
     // MARK: - Subviews
+
+    #if os(iOS)
+    @ViewBuilder
+    private var topNotice: some View {
+        if let error = player.currentError {
+            errorNotice(error)
+        } else if let expiryDeadline {
+            ReleaseExpiryNotice(deadline: expiryDeadline) {
+                reminderDismissedAt = Date().timeIntervalSinceReferenceDate
+                self.expiryDeadline = nil
+            }
+        }
+    }
+
+    private func refreshExpiryReminder() {
+        let now = Date()
+        let dismissedAt = reminderDismissedAt.map(Date.init(timeIntervalSinceReferenceDate:))
+        if let expirationDate = ReleaseInformation.current.expirationDate,
+            ReleaseExpiryReminder.shouldShow(expirationDate: expirationDate, now: now, dismissedAt: dismissedAt)
+        {
+            expiryDeadline = ReleaseExpiryReminder.deadline(for: expirationDate, now: now)
+        } else {
+            expiryDeadline = nil
+        }
+    }
+    #endif
+
+    private func errorNotice(_ error: PlayerError) -> some View {
+        ErrorBanner(error: error) { player.currentError = nil }
+            .padding(.top, 8)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .task(id: error.id) {
+                try? await Task.sleep(for: .seconds(5))
+                if player.currentError?.id == error.id {
+                    player.currentError = nil
+                }
+            }
+    }
 
     private var filterPicker: some View {
         Picker("Filter", selection: $filter) {

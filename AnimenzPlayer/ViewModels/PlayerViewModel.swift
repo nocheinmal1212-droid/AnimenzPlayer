@@ -69,7 +69,7 @@ final class PlayerViewModel: ObservableObject {
     private var queue = PlayQueue()
 
     private var cancellables: Set<AnyCancellable> = []
-    private var playbackTask: Task<Void, Never>?
+    private(set) var playbackTask: Task<Void, Never>?
     private var playbackRequest = 0
     private var shouldAutoplay = false
 

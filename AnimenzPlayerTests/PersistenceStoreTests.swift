@@ -2,6 +2,8 @@ import Foundation
 import XCTest
 @testable import AnimenzPlayer
 
+// Async XCTest entry points avoid the MainActor deallocation crash on iOS 26.2.
+// https://github.com/swiftlang/swift/issues/87316
 @MainActor
 final class PersistenceStoreTests: XCTestCase {
     private let legacyContents = Data(
@@ -41,7 +43,7 @@ final class PersistenceStoreTests: XCTestCase {
         )
     }
 
-    func testLegacyMigrationKeepsStateAndOriginalBytes() throws {
+    func testLegacyMigrationKeepsStateAndOriginalBytes() async throws {
         try withStateFiles { legacy, versioned in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
@@ -64,7 +66,7 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
-    func testEarlierLegacyFormatSuppliesOnlyMissingFields() throws {
+    func testEarlierLegacyFormatSuppliesOnlyMissingFields() async throws {
         try withStateFiles { legacy, _ in
             try Data(#"{"lastPosition":0,"isShuffled":true}"#.utf8).write(to: legacy)
             let state = PersistenceStore(fileURL: legacy).state
@@ -76,7 +78,7 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
-    func testLegacyValuesResolveInMovedBundlesAndKeepMissingItems() throws {
+    func testLegacyValuesResolveInMovedBundlesAndKeepMissingItems() async throws {
         try withStateFiles { legacy, _ in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)
@@ -96,7 +98,7 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
-    func testBadLegacyDataRemainsUnchangedAndDoesNotCreateVersionedState() throws {
+    func testBadLegacyDataRemainsUnchangedAndDoesNotCreateVersionedState() async throws {
         try withStateFiles { legacy, versioned in
             let badLegacy = Data(#"{"lastPosition":4,"isShuffled":false,"favorites":null}"#.utf8)
             try badLegacy.write(to: legacy)
@@ -110,7 +112,7 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
-    func testMalformedAndFutureStateSurviveUpdatesAndFlush() throws {
+    func testMalformedAndFutureStateSurviveUpdatesAndFlush() async throws {
         for candidate in [Data("not valid JSON".utf8), Data(#"{"version":99,"state":{"isShuffled":true}}"#.utf8)] {
             try withStateFiles { legacy, versioned in
                 try legacyContents.write(to: legacy)
@@ -125,7 +127,7 @@ final class PersistenceStoreTests: XCTestCase {
         }
     }
 
-    func testFailedMigrationCanBeRetriedWithLegacyFileIntact() throws {
+    func testFailedMigrationCanBeRetriedWithLegacyFileIntact() async throws {
         try withStateFiles { legacy, versioned in
             try legacyContents.write(to: legacy)
             let store = PersistenceStore(fileURL: legacy)

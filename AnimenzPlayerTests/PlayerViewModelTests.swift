@@ -271,7 +271,7 @@ final class PlayerViewModelTests: XCTestCase {
         XCTAssertEqual(persistence.state.lastPosition, 83.5)
     }
 
-    func testFlushWithoutLibraryKeepsSavedTrackAndPosition() {
+    func testFlushWithoutLibraryKeepsSavedTrackAndPosition() async {
         let track = TestTrack.make(index: 1)
         let initialState = PersistenceStore.State(lastTrack: track.savedReference, lastPosition: 83.5)
         let (vm, _, _, persistence) = makeViewModel(tracks: [], initialState: initialState)

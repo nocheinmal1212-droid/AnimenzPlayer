@@ -137,7 +137,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - The component table in `docs/architecture.md` matches the code one-to-one.
   - New responsibilities can be added without editing the coordinator unless they introduce a new user intent.
 - **Depends on:** F1 (F2 strongly recommended first)
-- **Lead:** Tech Lead · **Status:** In progress (108 macOS and 89 iPhone Simulator tests passed, UI smoke checks pending)
+- **Lead:** Tech Lead · **Status:** Done (108 macOS and 89 iPhone Simulator tests passed, playback and scope checked on both platforms)
 
 ### F5 Saved state can evolve without loss
 
@@ -177,7 +177,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Why:** Playback, recovery, persistence, diagnostics, and soon downloading all cross threads, and recovery bugs have been the most costly so far.
 - **Open questions:** What does it cost to adopt stricter checking or a newer language mode? Is it worth doing in one step or incrementally? The Tech Lead may defer this goal with a logged rationale.
 - **Depends on:** F4
-- **Lead:** Tech Lead · **Status:** Provisional
+- **Lead:** Tech Lead · **Status:** Provisional (deferred from Foundation)
 
 ---
 
@@ -371,3 +371,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Design Owner · Product change. Added Phase 2 (C1–C5: two parallel collections, Mac-to-iPhone library, YouTube download in the Mac app, lecture listening controls, new name and icon). Renumbered features to Phase 4 and sustain to Phase 5. Rewrote the north star, principles, and non-goals. Named checkpoints instead of lettering them, and added the *Name* and *Core usable* checkpoints. Superseded U6 with C5. Updated U1–U5 and the candidate pool for lectures. Added lecture context to F4, F5, and F7 without changing their intent. · Maintainer decision: the app becomes a personal player for music plus downloaded lectures (for example MIT OpenCourseWare). Music stays. Downloading happens in the Mac app only, from YouTube only, audio only. Transcription is optional.
 - 2026-12-08 · Design Owner · Added free-signing constraints: F7 now covers the weekly iPhone reinstall, keeping data intact, and seeing when the install expires. C2 is limited to Personal Team capabilities (no iCloud) and promoted to Ready, since its transport question is answered. Updated the state-sync candidate. · The Maintainer uses a free Apple developer account (Personal Team). Apple's terms for it: iOS provisioning expires after 7 days, at most 3 apps per device, and no iCloud or push capabilities.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for F5 implementation with synthetic fixtures. F7 device verification follows F5. · Existing favorites, history, and resume records store absolute paths and can become unresolved when an app replacement moves the bundled files. The approved design keeps the original file intact and stages new state separately. See [handoff 0005](docs/handoffs/0005-foundation-decisions.md).
+- 2026-12-08 · Tech Lead · Deferred F8 from Foundation and retained its provisional status. · Handoff 0001 leaves compiler concurrency adoption provisional. Xcode 26.6 reports Swift 6 isolation warnings in the existing app and test sources, and the Foundation work retains Swift 5 language mode.

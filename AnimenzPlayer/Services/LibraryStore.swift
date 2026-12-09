@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// Publishes the Music and Lectures collections from app-owned storage.
+/// Publishes the Music and Lectures collections from app-owned storage and the app bundle.
 @MainActor
 final class LibraryStore: ObservableObject {
     struct Course: Identifiable, Equatable {
@@ -26,6 +26,7 @@ final class LibraryStore: ObservableObject {
 
     private let fileManager: FileManager
     let runtimeLibrary: RuntimeLibrary?
+    private let bundledLectures: RuntimeLibrary?
     private let bundledTracksOverride: (() -> [Track])?
     private lazy var bundledTracks = bundledTracksOverride?() ?? discoverBundledTracks()
     private var bundledMigrationPending = false
@@ -36,14 +37,16 @@ final class LibraryStore: ObservableObject {
     init(autoload: Bool = true, fileManager: FileManager = .default, runtimeLibrary: RuntimeLibrary? = nil) {
         self.fileManager = fileManager
         self.runtimeLibrary = runtimeLibrary
+        self.bundledLectures = nil
         self.bundledTracksOverride = nil
         if autoload { reload() }
     }
 
     /// Complete migration before exposing runtime copies to playback restoration.
-    init(libraryRoot: URL?, bundledTracks: (() -> [Track])? = nil) {
+    init(libraryRoot: URL?, bundledLecturesRoot: URL? = nil, bundledTracks: (() -> [Track])? = nil) {
         fileManager = .default
         runtimeLibrary = libraryRoot.map { RuntimeLibrary(root: $0) }
+        bundledLectures = bundledLecturesRoot.map { RuntimeLibrary(root: $0) }
         bundledTracksOverride = bundledTracks
         if let runtimeLibrary {
             do {
@@ -66,25 +69,20 @@ final class LibraryStore: ObservableObject {
     /// playable if the first copy is interrupted or the app runs out of storage.
     func reload() {
         guard let runtimeLibrary else {
-            snapshot = Snapshot(music: bundledTracks, courses: [])
+            snapshot = Snapshot(music: bundledTracks, courses: bundledCourses())
             return
         }
         let fallback = bundledMigrationPending ? bundledTracks : []
         do {
-            let catalog = try runtimeLibrary.scan()
+            let catalog = try runtimeLibrary.scan(including: bundledLectures)
             snapshot = Snapshot(
                 music: musicTracks(catalog.music.map { Track(runtimeItem: $0) }, preferring: fallback),
-                courses: catalog.courses.map { course in
-                    Course(
-                        id: course.id,
-                        title: course.title,
-                        tracks: course.items.map { Track(runtimeItem: $0, courseID: course.id) }
-                    )
-                }
+                courses: lectureCourses(catalog.courses)
             )
         } catch {
-            if !fallback.isEmpty {
-                snapshot = Snapshot(music: musicTracks(snapshot.music, preferring: fallback), courses: snapshot.courses)
+            let courses = snapshot.courses.isEmpty ? bundledCourses() : snapshot.courses
+            if !fallback.isEmpty || courses != snapshot.courses {
+                snapshot = Snapshot(music: musicTracks(snapshot.music, preferring: fallback), courses: courses)
             }
             PlaybackDiagnostics.record("library.scan_failed", PlaybackDiagnostics.errorFields(error))
         }
@@ -113,6 +111,25 @@ final class LibraryStore: ObservableObject {
     }
 
     // MARK: - Private
+
+    private func bundledCourses() -> [Course] {
+        do {
+            return lectureCourses(try bundledLectures?.scan().courses ?? [])
+        } catch {
+            PlaybackDiagnostics.record("library.bundled_lectures_scan_failed", PlaybackDiagnostics.errorFields(error))
+            return []
+        }
+    }
+
+    private func lectureCourses(_ courses: [RuntimeLibrary.Course]) -> [Course] {
+        courses.map { course in
+            Course(
+                id: course.id,
+                title: course.title,
+                tracks: course.items.map { Track(runtimeItem: $0, courseID: course.id) }
+            )
+        }
+    }
 
     private func musicTracks(_ runtimeTracks: [Track], preferring bundledTracks: [Track]) -> [Track] {
         let bundledReferences = Set(bundledTracks.map(\.savedReference))

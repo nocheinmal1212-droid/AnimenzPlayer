@@ -1,6 +1,6 @@
 # Releasing to your Mac and iPhone
 
-Use a clean checkout of the current `main` commit with its full Git history. Include the local audio files from `AnimenzPlayer/Music/` in the first migration-capable replacement build for each installation. Keep the source library until the copied library and listening state have been verified on both devices. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
+Use a clean checkout of the current `main` commit with its full Git history. Include the local audio files from `AnimenzPlayer/Music/` in the first migration-capable replacement build for each installation. Keep the source library until the copied library and listening state have been verified on both devices. Include `AnimenzPlayer/lectures/` in each build that should play those bundled courses. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
 
 ## Build and identify a release
 
@@ -24,7 +24,7 @@ xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
   ANIMENZ_RELEASE_COMMIT="$release_commit" build
 ```
 
-Check both bundles before replacing either installation. The commit and build number should match the values printed above. The bundle identifier should match the existing installation. A first migration-capable build for a device should also contain its bundled Music.
+Check both bundles before replacing either installation. The commit and build number should match the values printed above. The bundle identifier should match the existing installation. A first migration-capable build for a device should also contain its bundled Music. Check for the lecture packages in `Contents/Resources/lectures` on Mac and `lectures` at the iPhone bundle root.
 
 ```sh
 release_mac_app="$release_output/Mac/Build/Products/Release/AnimenzPlayer.app"

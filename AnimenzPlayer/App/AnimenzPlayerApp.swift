@@ -39,7 +39,11 @@ struct AnimenzPlayerApp: App {
             // The test host leaves the actual library alone. Tests supply fixtures.
             let stateURL = AnimenzPlayerApp.isTestHost ? nil : PersistenceStore.defaultFileURL()
             let libraryRoot = stateURL?.deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
-            let library = AnimenzPlayerApp.isTestHost ? LibraryStore(autoload: false) : LibraryStore(libraryRoot: libraryRoot)
+            let bundledLecturesRoot = Bundle.main.resourceURL?.appendingPathComponent("lectures", isDirectory: true)
+            let library =
+                AnimenzPlayerApp.isTestHost
+                ? LibraryStore(autoload: false)
+                : LibraryStore(libraryRoot: libraryRoot, bundledLecturesRoot: bundledLecturesRoot)
             player = PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
             transferPairing = TransferPairing(library: library)
         }

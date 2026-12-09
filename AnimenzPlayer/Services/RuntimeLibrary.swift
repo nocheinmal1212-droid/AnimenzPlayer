@@ -241,11 +241,23 @@ nonisolated struct RuntimeLibrary: Sendable {
 
     /// A missing root represents an empty library. Malformed or incomplete item packages
     /// are skipped individually so usable items remain available.
-    func scan() throws -> Snapshot {
+    func scan(including bundledLectures: RuntimeLibrary? = nil) throws -> Snapshot {
+        let runtimePackages = try visiblePackageURLs().compactMap(readPackage(at:))
+        var packages = runtimePackages
+        if let bundledLectures {
+            let runtimeIDs = Set(runtimePackages.map(\.item.id))
+            do {
+                packages += try bundledLectures.visiblePackageURLs()
+                    .compactMap(bundledLectures.readPackage(at:))
+                    .filter { $0.manifest.collection == .lectures && !runtimeIDs.contains($0.item.id) }
+            } catch {
+                PlaybackDiagnostics.record("library.bundled_lectures_scan_failed", PlaybackDiagnostics.errorFields(error))
+            }
+        }
+
         var music: [Item] = []
         var entriesByCourse: [UUID: [CourseEntry]] = [:]
-        for packageURL in try visiblePackageURLs() {
-            guard let package = readPackage(at: packageURL) else { continue }
+        for package in packages {
             if let membership = package.manifest.course {
                 entriesByCourse[membership.id, default: []].append(CourseEntry(item: package.item, membership: membership))
             } else {

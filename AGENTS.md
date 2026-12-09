@@ -78,15 +78,18 @@ These protect the parts of the codebase that have broken before. Change a rule b
 
 - **Layering.** Queue decisions live in `PlayQueue`. Playback and recovery live in the engine collaborators. User-intent coordination lives in the coordinator (`PlayerViewModel` today). Views call the coordinator and never control `AVPlayer` directly.
 - **Engine protocol.** Changing `PlaybackEngine` means updating the real engine and the test mocks together.
-- **Saved state.** Do not change the persisted format during unrelated work. Any format change needs compatibility handling for existing files, a test that decodes the old format, and Maintainer approval (roadmap Checkpoint D). Default property values alone do not make decoding backward compatible.
+- **Saved state.** Do not change the persisted format during unrelated work. Any format change needs compatibility handling for existing files, a test that decodes the old format, and Maintainer approval (the roadmap's *Irreversible change* checkpoint). Default property values alone do not make decoding backward compatible.
 - **Layout.** Keep `NavigationStack` as the navigation root, with search and toolbar on a stable wrapper. Paint the ambient background through `.background`. Never add a sibling background with `ignoresSafeArea`, because that breaks safe areas and hit-testing. See `docs/architecture.md`.
 - **Playback reliability.** Changes to load, seek, recovery, sleep or wake, or audio session handling need the full test suite and the matching manual checks on the affected platform.
-- **Dependencies.** The app uses Apple frameworks only. Adding a runtime dependency is a Design Owner decision.
+- **Dependencies.** The app uses Apple frameworks only, with one approved exception: the external YouTube downloader used by the Mac app (roadmap goal C3). Adding any other runtime dependency is a Design Owner decision.
 - **Platform code.** Both platforms are first-class. Platform-specific code is fine where the platforms differ; don't make one platform worse to simplify the other.
+- **Downloading.** Only the Mac app downloads, and only from YouTube. The iPhone never downloads. Downloading must stay isolated from playback: a broken or outdated downloader must never stop the library from playing.
+- **Two collections.** Music and Lectures are parallel collections over shared machinery. Put behavior that belongs to one collection with that collection; don't spread checks for which collection is active across shared code.
+- **Network in tests.** Tests never depend on the network or on YouTube.
 
 ## Repository hygiene
 
-- Never commit: music or audio files, personal artwork, exported diagnostics logs, Xcode user data, build output, secrets.
+- Never commit: music, downloaded audio, or any other audio files, personal artwork, exported diagnostics logs, Xcode user data, build output, secrets.
 - Documentation lives outside the app source folder and never ships in the app bundle.
 - Do not create dated work logs, wave plans, or scratch notes in the repository. Progress lives in roadmap statuses, the change log, PRs, and handoffs.
 - Delete dead code rather than commenting it out. Remove names that refer to past process (for example "Wave 2") when you touch them.
@@ -105,6 +108,8 @@ Keep this section accurate. The Tech Lead updates it whenever a fact changes.
 | Test (macOS) | `xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer -destination 'platform=macOS' test` |
 | Test (iOS) | To be recorded by roadmap goal F1. |
 | Format and lint | To be recorded by roadmap goal F3. |
-| Music | Local only, in `AnimenzPlayer/Music/` (ignored by Git), bundled at build time, scanned flat. Tests do not need it. |
-| Asset catalog | `AnimenzPlayer/Assets.xcassets/` is currently ignored by Git (being revisited by roadmap goals F1 and U6). |
+| Product | A personal player for two parallel collections: Music and Lectures. Content is downloaded from YouTube in the Mac app (roadmap Phase 2). The app is being renamed (roadmap goal C5); until then it is "Animenz Player". |
+| Library today | Music only, local, in `AnimenzPlayer/Music/` (ignored by Git), bundled at build time, scanned flat. Tests do not need it. Roadmap goal C1 replaces this with a runtime library. |
+| Downloader | To be recorded by roadmap goal C3: how it is supplied, how it is updated, and how it fits the sandbox. |
+| Asset catalog | `AnimenzPlayer/Assets.xcassets/` is currently ignored by Git (being revisited by roadmap goals F1 and C5). |
 | Further reading | [README](README.md), [architecture](docs/architecture.md), [troubleshooting](docs/troubleshooting.md), [contributing](CONTRIBUTING.md) |

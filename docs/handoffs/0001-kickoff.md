@@ -2,7 +2,7 @@
 
 - **From → To:** Design Owner → Tech Lead
 - **Goals:** Phase 1 (F1–F7), U1
-- **Status:** Open
+- **Status:** Open (still valid after the product change; see [0003](0003-product-change.md))
 
 ## Context
 
@@ -15,7 +15,7 @@ The roadmap and agent rules are now in the repository. The Maintainer has agreed
 
 ## Ask
 
-1. **Start Phase 1.** Sequence and staff F1–F7 as you see fit. F8 stays provisional. Stop at Checkpoint A.
+1. **Start Phase 1.** Sequence and staff F1–F7 as you see fit. F8 stays provisional. Stop at the Foundation checkpoint.
 2. **Baseline screenshots for U1.** Capture the app as it is today, before any Phase 1 change alters it. Use a library of at least a dozen tracks with artwork. Capture these states on both iPhone and Mac:
    - full library list with nothing playing
    - list with a track playing (player bar visible)
@@ -28,4 +28,4 @@ The roadmap and agent rules are now in the repository. The Maintainer has agreed
 
 ## Done when
 
-The baseline screenshots are committed with handoff 0002, and Phase 1 reaches Checkpoint A.
+The baseline screenshots are committed with handoff 0002, and Phase 1 reaches the Foundation checkpoint.

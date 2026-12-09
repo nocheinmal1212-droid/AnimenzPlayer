@@ -6,24 +6,33 @@ The roadmap is a living plan. Near-term goals are concrete; later goals are deli
 
 ## Product north star
 
-Animenz Player is a **personal** music player for the Maintainer's own library of Animenz piano arrangements, on **iPhone and Mac**. It should feel like a native, carefully made app on each platform. It should be reliable enough to stay out of the way, and easy and safe to keep improving.
+The app is a **personal audio player** on **iPhone and Mac** for two kinds of listening that sit side by side:
+
+- **Music:** the Maintainer's Animenz piano library, browsed by show, played with shuffle and repeat.
+- **Lectures:** long spoken audio such as university courses, downloaded from YouTube in the Mac app, organized by course, and played with fine control over position and speed.
+
+The app should feel native and carefully made on each platform, be reliable enough to stay out of the way, and be easy and safe to keep improving. It is currently named Animenz Player; goal C5 gives it a name that fits what it has become.
 
 ### Principles
 
 Use these to settle judgment calls the goals do not cover.
 
-1. **Personal first.** One listener, their devices, their library. No accounts, analytics, store compliance, or multi-user concerns.
-2. **Native on each platform.** iOS and macOS are both first-class. Each follows its own platform conventions rather than sharing one compromise layout.
-3. **The music comes first.** The interface supports listening and finding music, and otherwise stays quiet.
-4. **Playback is sacred.** No change may make playback, resume, or recovery less reliable. When in doubt, protect playback.
+1. **Personal first.** One listener, their devices, their library. The app is never distributed. No accounts, analytics, store compliance, or multi-user concerns.
+2. **Two parallel collections, one player.** Music and Lectures each behave in the way that suits them. Shared machinery (playback, the library on disk, persistence) is built once. Neither collection's needs should make the other worse.
+3. **Native on each platform.** iOS and macOS are both first-class and follow their own conventions. Their roles differ: the Mac downloads and manages, and both listen.
+4. **Playback is sacred.** No change may make playback, resume, or recovery less reliable. Downloading problems never affect playing what is already in the library.
 5. **Leave it easier.** Every change leaves the codebase and docs at least as easy to understand, change, and verify as it found them.
 
-### Non-goals
+### Non-goals (for now)
 
 - visionOS or any platform other than iOS and macOS.
-- App Store distribution, monetization, or sharing the library with others.
-- Streaming, online catalogs, or accounts.
-- Adding third-party runtime dependencies without Design Owner approval (see [AGENTS.md](AGENTS.md#decision-rights)).
+- Downloading on the iPhone.
+- Sources other than YouTube.
+- Video playback. The app keeps audio only.
+- Streaming playback. Everything plays from local files.
+- App Store distribution, sharing, or multiple users.
+- Transcription as a committed goal (it is a candidate under N1).
+- Third-party runtime dependencies beyond the downloader approved in C3, unless the Design Owner approves.
 
 ## How this roadmap works
 
@@ -43,7 +52,7 @@ Each goal is an outcome: a state of the product or repository that can be observ
 
 Statuses: `Provisional` (direction only, not yet ready) · `Ready` · `In progress` · `Awaiting Maintainer` (at a checkpoint) · `Blocked` (state the blocker) · `Done` · `Superseded` (state the replacement).
 
-Phases are ordered, but goals inside a phase are not. A later phase's goal may start early if its dependencies are met and it does not collide with in-flight work.
+Phases are ordered, but goals inside a phase are not. A later phase's goal may start early if its dependencies and checkpoints allow it and it does not collide with in-flight work.
 
 ### Adaptivity clause
 
@@ -68,10 +77,12 @@ The agents work autonomously except at these checkpoints. At a checkpoint the le
 
 | Checkpoint | Triggered by | Gates |
 | --- | --- | --- |
-| **A. Foundation complete** | All Phase 1 goals `Done` or explicitly deferred | Phase 2 implementation goals |
-| **B. Design direction** | U1 ready for review | U2 onward |
-| **C. Feature shortlist** | N1 ready for review | Every Phase 3 feature goal |
-| **D. Irreversible change** | Any change that could lose or corrupt saved state (favorites, history, positions), or that touches files outside the repository, such as the Maintainer's music | That change only |
+| **Foundation** | All Phase 1 goals `Done` or explicitly deferred | Merging Phase 2 and 3 implementation. Investigation and prototypes that are not merged may run before it. |
+| **Name** | C5 proposals ready | Delivery of the new name and icon |
+| **Design direction** | U1 ready for review | U2 onward |
+| **Core usable** | C1–C4 `Done`: the Maintainer downloads on the Mac and listens on both devices | Phase 3 implementation and Phase 4 |
+| **Feature shortlist** | N1 ready for review | Every Phase 4 feature goal |
+| **Irreversible change** (standing) | Any change that could lose or corrupt saved state (favorites, history, positions, library contents), or that touches files outside the app's own storage | That change only |
 
 ---
 
@@ -88,7 +99,7 @@ The agents work autonomously except at these checkpoints. At a checkpoint the le
 
 ## Phase 1: Foundation and discipline
 
-Make the repository a place where change is cheap, safe, and checkable. This phase changes no intended user-visible behavior.
+Make the repository a place where change is cheap, safe, and checkable. This phase changes no intended user-visible behavior. The product change in Phase 2 adds a larger data model and a new subsystem, so this phase matters more than before.
 
 ### F1 A fresh clone builds and tests on both platforms
 
@@ -96,7 +107,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Why:** Every later goal relies on a build-and-test signal that the Tech Lead and subagents can get without guesswork.
 - **Done when:**
   - The documented commands succeed from a clean clone, for both platforms, with no music folder present.
-  - Everything needed to build is versioned or generated, and anything personal stays out of the repository. That boundary (music, any private artwork) is written down in `AGENTS.md`.
+  - Everything needed to build is versioned or generated, and anything personal stays out of the repository. That boundary (music, downloaded audio, private artwork) is written down in `AGENTS.md`.
   - The exact commands are recorded under *Project facts* in `AGENTS.md`.
 - **Depends on:** —
 - **Lead:** Tech Lead · **Status:** Ready
@@ -120,7 +131,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 ### F4 Each responsibility has one clear home
 
 - **Outcome:** The playback coordinator does only intent coordination. Other concerns it carries today (persistence wiring, history and favorites bookkeeping, diagnostics context, now-playing refresh, and others the Tech Lead finds) each live in a component named for its job. Names left over from the old process, such as "Wave 2" and "Wave 3" bindings, are gone.
-- **Why:** The coordinator is the largest file and the place where parallel work collides. The UI and feature phases will touch it constantly.
+- **Why:** The coordinator is the largest file and the place where parallel work collides. Phase 2 adds a second collection, per-item progress, and new controls, and all of them touch it.
 - **Done when:**
   - No intended behavior changes: the full test suite passes and the manual checks in `CONTRIBUTING.md` that touch playback, scope, and layout still pass.
   - The component table in `docs/architecture.md` matches the code one-to-one.
@@ -131,13 +142,13 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 ### F5 Saved state can evolve without loss
 
 - **Outcome:** The app's saved state (favorites, history, last track and position, settings) has an explicit, versioned format. Newer builds read older saved files without losing data. There is exactly one source of truth for each preference, and today's duplicated themed-background flag is resolved.
-- **Why:** Phases 2 and 3 will add state such as settings and feature data. Today a decoding failure silently resets the listener's favorites and history.
+- **Why:** Phase 2 adds per-item progress, a second collection, and listening settings. Today a decoding failure silently resets the listener's favorites and history.
 - **Done when:**
   - Tests decode a fixture of the current on-disk format and keep its data.
   - A future format change has a documented, tested path.
   - A decoding failure is visible in diagnostics instead of silently wiping data.
 - **Depends on:** F1
-- **Lead:** Tech Lead · **Status:** Ready · **Checkpoint D applies** if the stored format changes.
+- **Lead:** Tech Lead · **Status:** Ready · The *Irreversible change* checkpoint applies if the stored format changes.
 
 ### F6 Supported platforms match intent
 
@@ -149,60 +160,147 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 
 ### F7 A new build reaches the Maintainer's devices by one routine
 
-- **Outcome:** Putting the current main branch onto the Maintainer's iPhone and Mac, music included, is a short documented routine with clear versioning.
+- **Outcome:** Putting the current main branch onto the Maintainer's iPhone and Mac is a short documented routine with clear versioning.
 - **Why:** For a personal app, "shipped" means "on my devices." Every feature is worth nothing until it gets there.
-- **Done when:** The routine is documented, and the Maintainer confirms it works once on each platform. The installed build shows a version that can be traced to a commit.
+- **Done when:** The routine is documented, and the Maintainer confirms it works once on each platform. The installed build shows a version that can be traced to a commit. Until C1 lands, the routine also covers today's bundled music.
 - **Depends on:** F1
 - **Lead:** Tech Lead · **Status:** Ready
 
 ### F8 The compiler checks concurrency safety
 
 - **Outcome:** Data-race safety is enforced by the compiler rather than by convention.
-- **Why:** Playback, recovery, persistence, and diagnostics all cross threads, and recovery bugs have been the most costly so far.
+- **Why:** Playback, recovery, persistence, diagnostics, and soon downloading all cross threads, and recovery bugs have been the most costly so far.
 - **Open questions:** What does it cost to adopt stricter checking or a newer language mode? Is it worth doing in one step or incrementally? The Tech Lead may defer this goal with a logged rationale.
 - **Depends on:** F4
 - **Lead:** Tech Lead · **Status:** Provisional
 
 ---
 
-## Phase 2: Interface and experience
+## Phase 2: The product change
 
-Make the app feel deliberate and native on both platforms. The Design Owner sets direction (U1); later goals are provisional until Checkpoint B and will be refined from U1's findings.
+Turn the app from a player for a bundled music library into a player for two parallel collections, fed by downloads made on the Mac. Where a goal has user-facing surfaces, the Design Owner supplies the intended experience by handoff, and it follows U1 when U1 exists. Without a spec, build with plain platform conventions; Phase 3 refines them.
+
+### C1 One library, two parallel collections
+
+- **Outcome:** The library holds two parallel collections, **Music** and **Lectures**.
+  - Music is organized by show, as today. The anime search aliases, scopes, shuffle, and repeat keep working within it.
+  - Lectures are organized by course, in the course's intended order.
+  - Items live on disk and can be added and removed while the app runs, without rebuilding.
+  - Every item remembers its own playback position. Lectures also show whether each one is unplayed, in progress, or finished.
+- **Why:** Everything else in this phase rests on the content model. Parallel collections let each kind of listening behave correctly without compromising the other.
+- **Done when:**
+  - An item added at runtime on the Mac appears and plays without a rebuild.
+  - Per-item positions survive a relaunch.
+  - The Maintainer's existing music library, favorites, and history from the current build carry over intact, proven with a fixture test.
+  - Existing music behavior tests pass unchanged or are deliberately updated.
+- **Depends on:** F4, F5
+- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint) · The *Irreversible change* checkpoint applies to migrating existing data.
+
+### C2 The iPhone sees what the Mac downloaded
+
+- **Outcome:** Audio downloaded on the Mac appears in the iPhone's library with its metadata, artwork, and course grouping, without manual copying. Once it is on the iPhone, it plays offline.
+- **Why:** Downloads happen only on the Mac, but much of the listening, lectures especially, happens on the iPhone.
+- **Done when:** A newly downloaded lecture course and a newly downloaded music track both become playable on the iPhone without a cable or a manual Files step.
+- **Open questions:**
+  - Which transport fits the Maintainer's Apple developer account? Some options need paid-program capabilities.
+  - Do positions and favorites also follow between devices now, or only the files? Following state is also a Phase 4 candidate.
+  - How does the iPhone manage storage for large courses?
+- **Depends on:** C1
+- **Lead:** Tech Lead · **Status:** Provisional (the Tech Lead promotes it once the transport question is answered with the Maintainer)
+
+### C3 Download from YouTube in the Mac app
+
+- **Outcome:** In the Mac app, the Maintainer pastes a YouTube video or playlist link, chooses Music or Lectures, and gets audio-only items in that collection. Items carry title, channel, and artwork. A playlist becomes a course (or a group of music) in playlist order. Progress is visible, downloads can be cancelled, failures explain themselves in plain language, and something already in the library is not downloaded twice.
+- **Why:** This is how content enters the app from now on.
+- **Constraints:**
+  - YouTube only. Mac only.
+  - An external downloader tool on the Mac is pre-approved as a runtime dependency.
+  - YouTube changes regularly break downloaders, so keeping the tool current must be routine.
+  - A broken downloader must never affect playing what is already in the library.
+- **Done when:**
+  - Single-video and playlist links both work end to end, into each collection.
+  - Cancelling or failing leaves no half-finished items in the library.
+  - Updating the downloader is a documented, short routine, and the app tells the Maintainer when the downloader is the likely cause of a failure.
+  - Tests cover the flow without touching the network.
+- **Open questions:** How the tool is supplied and how this fits the Mac app's sandboxing. The Tech Lead decides and records the decision in *Project facts*.
+- **Depends on:** C1
+- **Lead:** Tech Lead (the Design Owner supplies the flow's UX by handoff) · **Status:** Ready (after the Foundation checkpoint)
+
+### C4 Listening controls fit long audio
+
+- **Outcome:** Lectures get controls made for long listening:
+  - **Skip:** back and forward by adjustable intervals, set independently, both 15 seconds by default.
+  - **Speed:** 0.5× to 3× with natural pitch. One global speed that each course can override.
+  - **Everywhere:** the same skip and speed work from the app, the lock screen and Control Center, headphones, and the Mac's keyboard and media keys.
+  - **Resume and continue:** lectures resume where they left off, and finishing one can continue to the next in its course.
+- **Why:** Precise position and speed control is the main reason to listen to lectures here rather than elsewhere.
+- **Done when:**
+  - Every control path is verified on each platform.
+  - Intervals, global speed, and per-course overrides persist across relaunch.
+  - The interval and speed logic has tests.
+- **Note:** Whether Music also shows skip and speed controls is a U1 decision. Until then they are hidden for Music.
+- **Depends on:** C1, F4
+- **Lead:** Tech Lead · **Status:** Ready (after the Foundation checkpoint)
+
+### C5 A name and icon that fit the app
+
+- **Outcome:** The app has a new name and icon, chosen by the Maintainer from Design Owner proposals. They appear consistently on both platforms, in the system Now Playing surfaces, and in the Mac menu bar, together with an intentional accent color. The internal app identifier does not change, so saved data stays where it is.
+- **Why:** The app is no longer only an Animenz music player, and today a fresh build has no icon at all because the asset catalog is not versioned.
+- **Done when:**
+  - The Maintainer picks a name and icon direction at the *Name* checkpoint.
+  - The name and icon ship on both platforms, and saved data is intact after updating.
+  - Repository docs use the new name. Renaming the GitHub repository is the Maintainer's call.
+- **Depends on:** — for proposals; F1 for delivery
+- **Lead:** Design Owner (proposals, icon direction) → Tech Lead (delivery) · **Status:** Ready
+
+---
+
+## Phase 3: Interface and experience
+
+Make the app feel deliberate and native for both collections on both platforms. The Design Owner sets direction (U1). Later goals stay provisional until the *Design direction* checkpoint and will be refined from U1's findings.
 
 ### U1 A documented design direction, grounded in the current app
 
-- **Outcome:** An audit of the current interface on iPhone and Mac, plus a design direction the Maintainer has approved. The direction covers layout model per platform, visual language, motion, and a small set of design tokens and principles. Later UI goals are written to this direction.
+- **Outcome:** An audit of the current interface on iPhone and Mac, plus a design direction the Maintainer has approved. It covers:
+  - the layout model per platform
+  - how the two collections sit side by side
+  - the Mac download flow
+  - lecture listening controls
+  - visual language and motion
+  - a small set of design tokens and principles
+
+  C3 and C4 get UX specs by handoff, and U2–U5 are written to this direction.
 - **Why:** Without a shared direction, UI work turns into one-off tweaks. Visual decisions belong to the Design Owner.
-- **Done when:** The direction document lives under `docs/design/`. U2–U6 are revised to match it. Checkpoint B is passed.
-- **Depends on:** A baseline set of screenshots from the Tech Lead (see the first handoff). It does not depend on Phase 1 and may run in parallel.
+- **Done when:** The direction document lives under `docs/design/`. UX handoffs for C3 and C4 are written. U2–U5 are revised to match. The *Design direction* checkpoint is passed.
+- **Depends on:** The Tech Lead's baseline screenshots (handoff 0001). It may run in parallel with Phases 1 and 2.
 - **Lead:** Design Owner · **Status:** Ready
 
 ### U2 Browsing and listening don't compete for space
 
-- **Outcome:** On each platform the now-playing experience has a compact state that leaves the library usable and an expanded state that gives the music focus. Moving between them feels native: a mini player and full player on iPhone, desktop-appropriate structure on Mac.
+- **Outcome:** On each platform the now-playing experience has a compact state that leaves the library usable and an expanded state that gives the audio focus. The expanded state differs by collection: music gets artwork and transport, lectures get position, skip, and speed.
 - **Why:** Today one fixed-size player panel with large artwork takes a large share of the screen, especially on iPhone.
 - **Open questions:** Settled by U1.
-- **Depends on:** U1, F4
+- **Depends on:** U1, C4
 - **Lead:** Tech Lead · **Status:** Provisional
 
-### U3 The library can be navigated the way the listener thinks about it
+### U3 Each collection is navigable the way the listener thinks about it
 
-- **Outcome:** Beyond one numbered list, the listener can browse by show and other groupings the existing show catalog already knows. Navigation stays fast at the library's real size.
-- **Why:** The app already derives shows, aliases, and acronyms, but only search exposes them.
-- **Open questions:** Which groupings matter (show, type such as OP/ED/OST/medley, recently added)? How does browsing interact with playback scope?
-- **Depends on:** U1
+- **Outcome:** Music can be browsed by show and other groupings the show catalog already knows. Lectures can be browsed by course, with progress visible at a glance. Moving between collections is quick, and navigation stays fast at the library's real size.
+- **Why:** The app already derives shows, aliases, and acronyms, but only search exposes them. Courses with dozens of hour-long lectures need progress at a glance.
+- **Open questions:** Which groupings matter for music (show, OP/ED/OST/medley, recently added)? How does search behave across collections? How does browsing interact with playback scope?
+- **Depends on:** U1, C1
 - **Lead:** Tech Lead · **Status:** Provisional
 
 ### U4 Preferences are visible and in one place
 
-- **Outcome:** Every user-facing preference, including the currently hidden themed-background toggle, is reachable from a settings surface that follows each platform's conventions.
+- **Outcome:** Every user-facing preference is reachable from a settings surface that follows each platform's conventions. That includes skip intervals, default speed, and the currently hidden themed-background toggle.
 - **Why:** Hidden preferences are effectively broken features.
-- **Depends on:** U1, F5
+- **Depends on:** U1, F5, C4
 - **Lead:** Tech Lead · **Status:** Provisional
 
 ### U5 Accessibility and fit-and-finish baseline
 
-- **Outcome:** The app is fully usable with VoiceOver, Dynamic Type or larger text, Reduce Motion, keyboard-only use on Mac, and both light and dark appearance. Empty, loading, and error states are consistent with the design direction.
+- **Outcome:** The app is fully usable with VoiceOver, larger text sizes (Dynamic Type), Reduce Motion, keyboard-only use on Mac, and both light and dark appearance. Empty, loading, downloading, and error states are consistent with the design direction.
 - **Why:** Polish is mostly the sum of these details, and they are easiest to keep once they are first established.
 - **Open questions:** The audit checklist and pass bar come from U1.
 - **Depends on:** U1
@@ -210,52 +308,53 @@ Make the app feel deliberate and native on both platforms. The Design Owner sets
 
 ### U6 The app has an identity
 
-- **Outcome:** The app icon, accent color, and naming are intentional and consistent across both platforms, the system Now Playing surfaces, and the menu bar.
-- **Why:** The repository currently has no asset catalog, so a fresh build has no identity at all.
-- **Depends on:** U1, F1
-- **Lead:** Design Owner (direction) → Tech Lead (delivery) · **Status:** Provisional
+- **Status:** Superseded by C5, which now covers name, icon, and accent color.
 
 ---
 
-## Phase 3: Features
+## Phase 4: Features
 
-Make the app more useful for its one listener. Nothing in this phase is committed until Checkpoint C.
+Make the app more useful for its one listener. Nothing in this phase is committed until the *Feature shortlist* checkpoint.
 
 ### N1 An approved, researched feature shortlist
 
 - **Outcome:** The Maintainer has approved a prioritized shortlist of features. Each feature has its rationale, expected value, rough cost, risks to playback reliability, and the state it adds. Approved items become N-goals in this phase.
 - **Why:** Features should earn their place against the north star, not accumulate.
-- **Done when:** The shortlist is under `docs/design/` and Checkpoint C is passed.
-- **Depends on:** — (research may start now; any delivery depends on Phase 1)
+- **Done when:** The shortlist is under `docs/design/` and the *Feature shortlist* checkpoint is passed.
+- **Depends on:** — (research may start now; delivery waits for the *Core usable* checkpoint)
 - **Lead:** Design Owner · **Status:** Ready
 
 #### Candidate pool (non-binding input to N1)
 
 These are hypotheses for N1 to evaluate, not commitments. N1 may drop, merge, or add to them freely.
 
-- **Add music without rebuilding.** Today the library is bundled at build time, so every new arrangement needs a rebuild. Candidate: a user-chosen folder or import flow on each platform.
-- **One library state across iPhone and Mac.** Favorites, history, and possibly playback position follow the listener between devices.
-- **User-controlled queue.** "Play next", "add to queue", and a visible up-next list within the existing scope model.
-- **Playlists or saved scopes.** Persist a search, show, or hand-picked set as something to return to.
-- **System integration.** Widgets, a Mac menu-bar mini player, and voice or Shortcuts actions ("play AOT").
-- **Link back to the source.** Filenames already carry the source video ID, so the app could open the original performance.
-- **Listening insights.** Play counts and "rediscover" suggestions built on the history the app already keeps.
-- **Playback refinements.** Gapless transitions, loudness consistency across recordings. Their value is unproven: measure before proposing.
+- **Captions and transcripts.** Fetch captions published with a video for follow-along text and search inside a lecture. Speech-to-text only where no captions exist.
+- **Bookmarks and notes.** Mark a moment in a lecture, add a note, and jump back to it later.
+- **Chapters.** Jump between chapters when the source video defines them.
+- **State follows the listener.** Positions, finished status, and favorites match on iPhone and Mac (if C2 does not already cover it).
+- **Follow a playlist.** The Mac picks up new videos added to a followed course playlist.
+- **Storage management.** See space used, remove finished lectures, and choose what the iPhone keeps.
+- **Clearer speech.** Trim silences and boost voices for lectures.
+- **System integration.** Widgets, a Mac menu-bar mini player, and Shortcuts or voice actions ("resume my lecture", "play AOT").
+- **Link back to the source.** Open the original video for an item.
+- **Listening insights.** Time spent per course, and music play counts or "rediscover" suggestions.
+- **Music playback refinements.** Gapless transitions and loudness consistency. Measure their value before proposing them.
 
 ### N2+ Approved features
 
-- **Outcome:** Defined after Checkpoint C, one goal per approved feature, in the format above.
+- **Outcome:** Defined after the *Feature shortlist* checkpoint, one goal per approved feature, in the format above.
 - **Lead:** Tech Lead · **Status:** Provisional
 
 ---
 
-## Phase 4: Sustain (provisional)
+## Phase 5: Sustain (provisional)
 
-Direction only. These will be shaped once Phases 1–3 show what upkeep actually costs.
+Direction only. These will be shaped once the earlier phases show what upkeep actually costs.
 
-- **S1 Performance holds as the library grows.** Launch, search, scrolling, and artwork stay responsive at several times today's library size, measured rather than assumed.
-- **S2 Docs stay true.** Architecture, troubleshooting, and agent docs match the code at every checkpoint without a cleanup pass.
-- **S3 Platform upgrades are routine.** Moving to a new Xcode or OS release is a documented, low-drama step.
+- **S1 Performance holds as the library grows.** Launch, search, scrolling, and artwork stay responsive with a much larger music library and hundreds of hours of lectures, measured rather than assumed.
+- **S2 Downloading stays healthy.** When YouTube changes break downloading, the problem is noticed quickly and the fix is routine.
+- **S3 Docs stay true.** Architecture, troubleshooting, and agent docs match the code at every checkpoint without a cleanup pass.
+- **S4 Platform upgrades are routine.** Moving to a new Xcode or OS release is a documented, low-drama step.
 
 ---
 
@@ -264,3 +363,4 @@ Direction only. These will be shaped once Phases 1–3 show what upkeep actually
 Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / evidence`.
 
 - 2026-12-08 · Design Owner · Created roadmap (Phases 0–4) and marked P0.1 Done. · Initial plan, agreed with the Maintainer: personal app, iOS and macOS first-class, visionOS dropped, default revision and checkpoint rules.
+- 2026-12-08 · Design Owner · Product change. Added Phase 2 (C1–C5: two parallel collections, Mac-to-iPhone library, YouTube download in the Mac app, lecture listening controls, new name and icon). Renumbered features to Phase 4 and sustain to Phase 5. Rewrote the north star, principles, and non-goals. Named checkpoints instead of lettering them, and added the *Name* and *Core usable* checkpoints. Superseded U6 with C5. Updated U1–U5 and the candidate pool for lectures. Added lecture context to F4, F5, and F7 without changing their intent. · Maintainer decision: the app becomes a personal player for music plus downloaded lectures (for example MIT OpenCourseWare). Music stays. Downloading happens in the Mac app only, from YouTube only, audio only. Transcription is optional.

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import AnimenzPlayer
 
@@ -189,6 +190,41 @@ final class PlayerViewModelTests: XCTestCase {
         vm.isShuffled = false
         persistence.flush()
         XCTAssertFalse(persistence.state.isShuffled)
+    }
+
+    // MARK: - Library listening state
+
+    func testFavoritesNotifyObserversAndPersist() {
+        let (vm, _, _, persistence) = makeViewModel()
+        let track = vm.tracks[1]
+        var changes = 0
+        let observation = vm.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
+
+        vm.toggleFavorite(track)
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(vm.favoriteTracks, [track])
+        XCTAssertEqual(persistence.state.favorites, [track.url])
+
+        vm.toggleFavorite(track)
+        XCTAssertEqual(changes, 2)
+        XCTAssertTrue(vm.favoriteTracks.isEmpty)
+        XCTAssertTrue(persistence.state.favorites.isEmpty)
+    }
+
+    func testRecentPlayMovesAnExistingTrackToFrontAndKeepsTheLimit() {
+        let tracks = TestTrack.library(count: 52)
+        let persistence = PersistenceStore(fileURL: nil)
+        let listeningState = LibraryListeningState(persistence: persistence)
+        for track in tracks {
+            listeningState.recordPlay(track)
+        }
+        let replayed = tracks[20]
+        listeningState.recordPlay(replayed)
+
+        let expected = [replayed] + tracks.suffix(50).reversed().filter { $0 != replayed }
+        XCTAssertEqual(listeningState.recentlyPlayedTracks(in: tracks), expected)
+        XCTAssertEqual(persistence.state.recentlyPlayed, expected.map(\.url))
     }
 
     // MARK: - Engine errors propagate

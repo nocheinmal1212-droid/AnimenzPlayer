@@ -7,7 +7,7 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | Component | Responsibility |
 | --- | --- |
 | `AnimenzPlayerApp` | App lifetime, coordinator injection, macOS commands and diagnostics startup |
-| `PlayerViewModel` | User intents, queue/scope coordination, async load cancellation, published UI state, and persistence wiring |
+| `PlayerViewModel` | User and system intents, queue/scope coordination, async load cancellation, and published UI state |
 | `PlaybackProgressModel` | Separately observed playback progress, so frequent engine ticks do not invalidate every coordinator observer |
 | `LibraryStore` | Flat bundle discovery, extension filtering, and track ordering |
 | `Track` / `ShowCatalog` | Filename-derived metadata, computed show membership, canonical names, aliases, and acronyms |
@@ -16,13 +16,16 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `PlaybackEngine` / `AVPlayerEngine` | Playback interface and AVPlayer implementation, load/seek generations, time and state observation |
 | `PlaybackRecovery` / `PlaybackActivity` | Bounded retry policy, playback intent, sleep suspension, and paired macOS idle-sleep activity |
 | `PersistenceStore` | Codable JSON state and debounced writes |
-| `NowPlayingController` | System metadata, remote commands, and iOS interruption callbacks |
+| `PlaybackSessionStore` | Session restoration, playback preference updates, and position write throttling |
+| `LibraryListeningState` | Favorites, recent-play ordering, and lookup in the current library |
+| `NowPlayingController` | Throttled system playback state, metadata and artwork refresh, remote commands, and iOS interruption callbacks |
 | `SleepTimer` / `Haptics` | Timer expiration and iOS feedback |
 | `ArtworkCache` | Sidecar/embedded artwork, ImageIO downsampling, and a byte-cost-limited cache |
 | `PlaybackDiagnostics` | Bounded, rotating local event storage and export |
+| `PlayerDiagnosticsContext` | Coordinator event fields and playback error categories |
 | `PlayerStateDiagnostics` / `MacPlaybackDiagnostics` | Passive AVPlayer observations, macOS system events, and export UI |
 
-Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `PlaybackProgressModel` directly; other surfaces also observe their own collaborators where needed. Engine progress arrives at approximately 4 Hz. Now Playing updates are throttled to 1 Hz.
+Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `PlaybackProgressModel` directly; other surfaces also observe their own collaborators where needed. Engine progress arrives at approximately 4 Hz. The Now Playing controller throttles time and transport state to 1 Hz and refreshes artwork when the track changes.
 
 `PlayQueue` is a value type. Shuffle permutes ordered indices rather than changing the library. The queue receives a scope's tracks and does not interpret search queries. `PlaybackEngine` is a protocol so coordinator tests can use `MockPlaybackEngine` without decoding audio.
 
@@ -42,7 +45,7 @@ Only the search query is persisted for scope restoration. On launch it is re-ran
 
 The coordinator and mutable playback collaborators use main-actor isolation. Load generations and playback intent prevent older asynchronous operations from overriding a newer selection or Pause. Natural completion consults repeat mode, with end-of-track sleep-timer expiration taking precedence.
 
-`PersistenceStore` saves `player-state.json` under Application Support and the bundle identifier. State includes last track/position, shuffle, repeat, favorites, recent history, and the scope query. Writes are debounced by 500 ms; progress persistence is throttled to roughly five-second buckets. Inactive/background scene transitions flush pending state. Restoration loads the saved track and position without automatically starting playback.
+`PersistenceStore` saves `player-state.json` under Application Support and the bundle identifier. State includes last track/position, shuffle, repeat, favorites, recent history, and the scope query. Writes are debounced by 500 ms. `PlaybackSessionStore` resolves the saved track and search scope against the current library and throttles progress persistence to roughly five-second buckets. Inactive/background scene transitions flush pending state. Restoration loads the saved track and position without automatically starting playback.
 
 The store uses synthesized `Codable` decoding. If decoding fails, it falls back to a fresh `State`. Initial values on nonoptional properties do not guarantee that older files missing those keys decode successfully. Preserve the existing schema during unrelated work; any schema change needs deliberate compatibility handling and validation.
 

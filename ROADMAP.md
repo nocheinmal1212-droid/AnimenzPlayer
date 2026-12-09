@@ -137,7 +137,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
   - The component table in `docs/architecture.md` matches the code one-to-one.
   - New responsibilities can be added without editing the coordinator unless they introduce a new user intent.
 - **Depends on:** F1 (F2 strongly recommended first)
-- **Lead:** Tech Lead · **Status:** Ready
+- **Lead:** Tech Lead · **Status:** In progress (108 macOS and 89 iPhone Simulator tests passed, UI smoke checks pending)
 
 ### F5 Saved state can evolve without loss
 

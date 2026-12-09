@@ -281,7 +281,7 @@ final class PlayerViewModelTests: XCTestCase {
         XCTAssertEqual(persistence.state.lastTrack, track.savedReference)
         XCTAssertEqual(persistence.state.lastPosition, 83.5)
 
-        await drainMainActor()
+        await vm.playbackTask?.value
         XCTAssertEqual(engine.seekTargets, [83.5])
         XCTAssertEqual(persistence.state.lastPosition, 83.5)
     }

@@ -3,6 +3,7 @@ import Foundation
 struct Track: Identifiable, Hashable {
     let id: URL
     let url: URL
+    let savedReference: SavedTrackReference
     let title: String
     let index: Int
     let artworkURL: URL?
@@ -10,6 +11,7 @@ struct Track: Identifiable, Hashable {
     init(url: URL) {
         self.id = url
         self.url = url
+        self.savedReference = SavedTrackReference(url: url)
 
         var filename = url.deletingPathExtension().lastPathComponent
 

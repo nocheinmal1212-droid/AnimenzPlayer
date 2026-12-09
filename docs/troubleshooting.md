@@ -79,10 +79,10 @@ Alias matching depends on each track's derived show. If `AOT` does not find a tr
 
 The scope chip resolves aliases through `ShowCatalog`. Queries that are not recognized aliases appear as quoted raw text. Clearing the search field intentionally leaves the scope unchanged; press X on the scope chip to return playback to the full library.
 
-Ambient artwork follows the active search scope and its `themedBackgroundsEnabled` UserDefaults preference. Editing the similarly named JSON state field does not control the view.
+Ambient artwork follows the active search scope and its `themedBackgroundsEnabled` UserDefaults preference.
 
 ## Saved position or preferences are lost
 
-State lives at Application Support / `<bundle-id>` / `player-state.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base.
+State lives at Application Support / `<bundle-id>` / `player-state.versioned.json`, using the sandboxed container where applicable. On macOS a sandboxed build normally uses `~/Library/Containers/<bundle-id>/Data/Library/Application Support/` as its base. `player-state.json` is the legacy file retained by the migration.
 
-Inactive/background scene transitions flush saved state. A forced termination can lose recent progress. Invalid or incompatible JSON falls back to default state. Removing the file resets saved playback, favorites, history, repeat, and scope; copy it first if investigating a decoding problem.
+If preferences or resume state look reset, inspect local diagnostics for a saved-state read failure. The app preserves unreadable, malformed, and unsupported files and keeps changes in memory for that session. Copy both files before investigating. A forced termination can lose recent progress since the last flush.

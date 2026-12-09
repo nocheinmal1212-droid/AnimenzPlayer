@@ -45,7 +45,7 @@ final class PlaybackSessionStore {
             isShuffled: state.isShuffled,
             repeatMode: state.repeatMode,
             scope: scope,
-            lastTrack: tracks.first { $0.url == state.lastTrackURL },
+            lastTrack: state.lastTrack?.resolve(in: tracks),
             lastPosition: state.lastPosition
         )
     }
@@ -65,15 +65,15 @@ final class PlaybackSessionStore {
         persistence.update { $0.lastPosition = time }
     }
 
-    func saveTrack(_ track: Track?, position: Double) {
+    func saveTrack(_ track: Track, position: Double) {
         persistence.update {
-            $0.lastTrackURL = track?.url
+            $0.lastTrack = track.savedReference
             $0.lastPosition = position
         }
     }
 
     func flush(track: Track?, position: Double) {
-        saveTrack(track, position: position)
+        if let track { saveTrack(track, position: position) }
         persistence.flush()
     }
 }

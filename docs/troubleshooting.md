@@ -57,6 +57,8 @@ The runtime catalog lives in `Library/` beside `player-state.v2.json` in the app
 
 If Music is missing during the first migration, inspect `Contents/Resources` inside the Mac app or the iOS app bundle. The audio belongs directly inside a bundled `Music` directory or at the resource root. Confirm the first migration build includes the supported files. If a copy fails, the app can still play bundled tracks and retries migration the next time it opens. See [Bundled Music migration](../README.md#bundled-music-migration).
 
+If a bundled course is missing, check for `Contents/Resources/lectures` in the Mac app or `lectures` at the root of the iOS app bundle. Each lecture needs an item manifest and its audio file inside a lowercase UUID directory. Rebuild with the local `AnimenzPlayer/lectures/` folder present. See [Library package format](architecture.md#runtime-library-discovery).
+
 ## Missing asset catalog
 
 `AnimenzPlayer/Assets.xcassets/` is also excluded from Git. If Xcode reports missing AppIcon or AccentColor assets, create a local catalog in that location with the corresponding sets. Keep personal assets out of the cleanup change.

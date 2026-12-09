@@ -41,6 +41,53 @@ final class RuntimeLibraryTests: XCTestCase {
         }
     }
 
+    func testStoreCombinesBundledAndRuntimeLecturesInCourseOrder() async throws {
+        try withLibraryRoot { root in
+            let bundled = root.deletingLastPathComponent().appendingPathComponent("lectures", isDirectory: true)
+            try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: false)
+            let courseID = UUID()
+            let bundledID = UUID()
+            let runtimeID = UUID()
+            let duplicateID = UUID()
+            let package = try writePackage(in: bundled, id: bundledID, title: "First", course: (courseID, "Physics", 2))
+            try writePackage(in: bundled, id: duplicateID, title: "Bundle Duplicate", course: (courseID, "Physics", 1))
+            try writePackage(in: bundled, title: "Bundled Music")
+            try writePackage(in: root, id: runtimeID, title: "Second", course: (courseID, "Physics", 7))
+            try writePackage(in: root, id: duplicateID, title: "Third", course: (courseID, "Physics", 10))
+            try writePackage(in: root, title: "Runtime Music")
+
+            let library = LibraryStore(libraryRoot: root, bundledLecturesRoot: bundled) { [] }
+            let course = try XCTUnwrap(library.courses.first)
+            XCTAssertEqual(library.courses.map(\.id), [courseID])
+            XCTAssertEqual(course.tracks.map(\.title), ["First", "Second", "Third"])
+            XCTAssertEqual(
+                course.tracks.map(\.savedReference),
+                [.runtime(id: bundledID), .runtime(id: runtimeID), .runtime(id: duplicateID)]
+            )
+            XCTAssertEqual(course.tracks.first?.url, package.appendingPathComponent("audio.m4a"))
+            XCTAssertNil(library.runtimeLibrary?.item(id: bundledID))
+            XCTAssertEqual(library.tracks.map(\.title), ["Runtime Music"])
+        }
+    }
+
+    func testStoreExposesBundledLecturesWhenRuntimeStorageIsUnavailable() async throws {
+        try withLibraryRoot { root in
+            let bundled = root.deletingLastPathComponent().appendingPathComponent("lectures", isDirectory: true)
+            let invalidRoot = root.appendingPathComponent("not-a-directory")
+            try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: false)
+            try Data([0]).write(to: invalidRoot)
+            let lectureID = UUID()
+            try writePackage(in: bundled, id: lectureID, title: "First", course: (UUID(), "Physics", 1))
+
+            let runtimeRoots: [URL?] = [nil, invalidRoot]
+            for runtimeRoot in runtimeRoots {
+                let library = LibraryStore(libraryRoot: runtimeRoot, bundledLecturesRoot: bundled) { [] }
+                XCTAssertEqual(library.courses.first?.tracks.map(\.savedReference), [.runtime(id: lectureID)])
+                XCTAssertTrue(library.tracks.isEmpty)
+            }
+        }
+    }
+
     func testInstallAndRemovePublishTheExistingLibraryStoreSnapshot() async throws {
         try withLibraryRoot { root in
             let library = LibraryStore(runtimeLibrary: RuntimeLibrary(root: root))

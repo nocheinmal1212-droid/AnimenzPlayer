@@ -48,6 +48,8 @@ Audio and artwork paths in the manifest are filenames within the item directory.
 
 `LibraryStore` attempts the one-time bundled Music copy before restoring playback. A failed migration keeps bundled Music available for that launch and retries next launch. The store publishes Music and Lectures together after a successful scan. The coordinator refreshes its active queue from that snapshot.
 
+Both app targets can include a `lectures` resource directory using the same item package format. The catalog combines its lecture packages with those in Application Support, taking the Application Support item when UUIDs match. Playback reads the bundled items in place. Keep item UUIDs fixed across builds because saved positions and listening status use them. Device transfer reads packages from Application Support.
+
 An app workflow passes prepared media to `LibraryStore.install` with its manifest and UUID. The catalog validates a staged copy, then publishes it in one move. An existing item with the same UUID stays intact. Removal hides the package in one move before deleting its files. Both operations refresh the visible snapshot on success. Startup removes staging directories left by exited processes. Bundled copies can be removed once migration completes.
 
 The transfer descriptor carries a runtime item's UUID, its existing manifest, and the byte count and SHA-256 digest of each media file. This preserves lecture course identity and position across copies. Only items added at runtime are eligible for export. The receiver checks the staged bytes before publishing the package. An identical retry succeeds using the installed copy. A conflict keeps the installed package intact.

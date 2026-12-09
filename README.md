@@ -19,7 +19,7 @@ The project was created with Xcode 26.2 and uses filesystem-synchronized source 
 2. Select the `AnimenzPlayer` scheme and choose **My Mac** or an iOS Simulator running 26.2 or later.
 3. Press **⌘R**. For a physical device, select your development team under **Signing & Capabilities**.
 
-A fresh clone has no music or asset catalog. Git ignores `AnimenzPlayer/Music/` and `AnimenzPlayer/Assets.xcassets/`. A new installation starts with an empty library unless the build includes bundled Music. See [Bundled Music migration](#bundled-music-migration) and [Troubleshooting](docs/troubleshooting.md).
+A fresh clone has no audio or asset catalog. Git ignores `AnimenzPlayer/Music/`, `AnimenzPlayer/lectures/`, and `AnimenzPlayer/Assets.xcassets/`. A new installation starts with an empty library unless the build includes local audio. See [Bundled Music migration](#bundled-music-migration) and [Lecture browsing and playback](#lecture-browsing-and-playback).
 
 Background audio is already configured through `UIBackgroundModes = [audio]` in `AnimenzPlayer/Info.plist`. The engine sets the iOS audio session category to `.playback`; no initial capability change is required.
 
@@ -42,7 +42,7 @@ Background audio is already configured through `UIBackgroundModes = [audio]` in 
 3. Ensure Xcode includes the folder's files in the `AnimenzPlayer` target. If adding an explicit folder reference, preserve the folder name **Music** and its directory structure. Use one membership mechanism for each file.
 4. Include the existing library in the first migration-capable build for each installation. On launch the app copies Music and artwork into app-owned storage and retains the original filenames used by favorites, history, and resume.
 
-Migration scans the bundled `Music` directory first, then uses the bundle resource root if that directory is absent. The scan reads only the directory's top level. After migration, the app reads Music and Lectures from its local runtime library. The runtime library APIs accept prepared items while the app is running. Adding items through the app interface arrives with Mac downloading and iPhone transfer.
+Migration scans the bundled `Music` directory first, then uses the bundle resource root if that directory is absent. The scan reads only the directory's top level. After migration, the app reads Music from its local runtime library. The runtime library APIs accept prepared items while the app is running.
 
 Filenames such as `001 - Title [videoid].m4a` supply the track number and displayed title. The `yt-dlp` output template `%(playlist_index)03d - %(title)s [%(id)s].%(ext)s` provides the expected numbering. Sidecar JPEG, PNG, or WebP images with the same base filename supply artwork; embedded metadata is the fallback. See [yt-dlp](https://github.com/yt-dlp/yt-dlp) for its tooling documentation.
 
@@ -70,6 +70,8 @@ The background follows the **active playback scope**, independently of the curre
 ## Lecture browsing and playback
 
 Lectures shows courses in the library and keeps each course's item order. Search matches course and lecture titles. Selecting a lecture starts within its course and resumes its saved position. Reaching the end marks it finished and resets its resume position for replay. Music's shuffle, repeat, favorites, and recent history stay with Music.
+
+Local builds for iPhone and Mac can include prepared lecture packages in `AnimenzPlayer/lectures/`. Xcode preserves that directory in the app bundle. The player reads these lectures directly from the bundle alongside courses stored in Application Support. Keep the local folder for future builds and preserve the package UUIDs so listening positions resolve after updates. See [Library package format](docs/architecture.md#runtime-library-discovery).
 
 ## Device pairing
 

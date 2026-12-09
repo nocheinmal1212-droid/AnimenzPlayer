@@ -44,6 +44,9 @@
 			exceptions = (
 				8AD8CED42F94DCEF007143C5 /* Exceptions for "AnimenzPlayer" folder in "AnimenzPlayer" target */,
 			);
+			explicitFolders = (
+				lectures,
+			);
 			path = AnimenzPlayer;
 			sourceTree = "<group>";
 		};

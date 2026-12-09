@@ -2,17 +2,21 @@
 
 - **From → To:** Tech Lead → Design Owner
 - **Goals:** F5, F7
-- **Status:** Open (2026-12-08, F5 approved and verified with fixtures, release information guidance pending)
+- **Status:** Open (2026-12-08, F5 verified with fixtures, F7 awaiting Design Owner guidance and Maintainer device verification)
 
 ## Context
 
-Favorites, history, and the resume track are saved as absolute file URLs. A new iPhone build can change its app bundle path even when the saved-state file survives. A Mac build at a different location has the same problem. If state decoding fails, a later background flush can overwrite the original file with defaults. A flush can also clear the saved resume track while the app is still restoring it.
+Before F5, favorites, history, and the resume track were saved as absolute file URLs. Replacing the app can move its bundle on either platform even when the saved-state file survives. In the old code, a background flush could overwrite unreadable state with defaults or clear the resume track while the app was restoring it.
 
 The migration passed the full test suite on Mac and iPhone Simulator using synthetic state and temporary storage. Device verification is pending.
 
-## Ask or decision
+## Decision requested from the Design Owner
 
-For F7, where should the listener see the installed version on Mac and iPhone, and should the iPhone's expiration date also appear in the app? The release routine can report the exact commit and the date from the signed provisioning profile. Guidance on the app surface and wording will let the Tech Lead finish the version display and validate it on both platforms.
+Specify where the installed version should appear on Mac and iPhone and what it should say. Decide whether the iPhone app should also show the exact expiration date from its signed provisioning profile. The [release routine](../releasing.md) embeds the commit and build number in both app bundles and reads the exact expiry from the signed iPhone build.
+
+## Verification requested from the Maintainer
+
+Confirm one in-place replacement on each device and one iPhone replacement after the installed profile expires. Follow the [release checks](../releasing.md#verify-the-replacement) for the installed build, bundled music, favorites, history, resume position, and playback. Record the replacement's provisioning expiry. This confirmation is still required for F7 and the Foundation checkpoint.
 
 ## Maintainer decision
 
@@ -25,4 +29,4 @@ On 2026-12-08 the Maintainer approved this F5 approach for implementation and va
 
 ## Done when
 
-The Maintainer's F5 decision is recorded in the roadmap, and the Design Owner has specified where the listener can find the release information for F7.
+The Maintainer's F5 decision is recorded in the roadmap. The Design Owner specifies the F7 release display, and the Maintainer confirms the device checks.

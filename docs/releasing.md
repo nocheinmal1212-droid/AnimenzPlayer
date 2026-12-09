@@ -1,10 +1,10 @@
 # Releasing to your Mac and iPhone
 
-Use a clean checkout of the current `main` commit. Until the app can import music at runtime, keep the local audio files in `AnimenzPlayer/Music/` and include that folder in each replacement build. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
+Use a clean checkout of the current `main` commit with its full Git history. Until the app can import music at runtime, keep the local audio files in `AnimenzPlayer/Music/` and include that folder in each replacement build. Run the [verification commands](../CONTRIBUTING.md#running-tests) before building a release.
 
 ## Build and identify a release
 
-Use full Xcode and keep the existing bundle identifier and signing identity. For iPhone, use the same Personal Team as the current installation. The following commands use the first-parent commit count as the build number. Keep the resulting build number and full commit hash together for future lookup.
+Use full Xcode and keep the existing bundle identifier and signing identity. For iPhone, use the same Personal Team as the current installation. The following commands embed the first-parent commit count as the build number and the full Git commit as `AnimenzReleaseCommit` in each signed app's Info.plist.
 
 ```sh
 git status --short
@@ -15,21 +15,33 @@ printf 'Commit %s\nBuild %s\nBuild output %s\n' "$release_commit" "$release_buil
 
 xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
   -configuration Release -destination 'platform=macOS' \
-  -derivedDataPath "$release_output/Mac" CURRENT_PROJECT_VERSION="$release_build" build
+  -derivedDataPath "$release_output/Mac" CURRENT_PROJECT_VERSION="$release_build" \
+  ANIMENZ_RELEASE_COMMIT="$release_commit" build
 
 xcodebuild -project AnimenzPlayer.xcodeproj -scheme AnimenzPlayer \
   -configuration Release -destination 'generic/platform=iOS' \
-  -derivedDataPath "$release_output/iPhone" CURRENT_PROJECT_VERSION="$release_build" build
+  -derivedDataPath "$release_output/iPhone" CURRENT_PROJECT_VERSION="$release_build" \
+  ANIMENZ_RELEASE_COMMIT="$release_commit" build
 ```
 
-The Mac bundle is in `$release_output/Mac/Build/Products/Release/`. The iPhone bundle is in `$release_output/iPhone/Build/Products/Release-iphoneos/`. Inspect `CFBundleIdentifier`, `CFBundleShortVersionString`, and `CFBundleVersion` in `Contents/Info.plist` on Mac and `Info.plist` on iPhone. Check that the bundle still contains your audio before replacing an installation.
+Check both bundles before replacing either installation. The commit and build number should match the values printed above. The bundle identifier should match the existing installation, and each bundle should still contain your audio.
+
+```sh
+release_mac_app="$release_output/Mac/Build/Products/Release/AnimenzPlayer.app"
+release_iphone_app="$release_output/iPhone/Build/Products/Release-iphoneos/AnimenzPlayer.app"
+for release_plist in "$release_mac_app/Contents/Info.plist" "$release_iphone_app/Info.plist"; do
+  for release_key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion AnimenzReleaseCommit; do
+    printf '%s ' "$release_key"
+    /usr/bin/plutil -extract "$release_key" raw -o - "$release_plist"
+  done
+done
+```
 
 ## Check the iPhone expiration date
 
 Read the exact profile date from the signed iPhone app and keep it with the release record. A Personal Team profile can predate installation, so adding seven days to the install date can give the wrong deadline.
 
 ```sh
-release_iphone_app="$release_output/iPhone/Build/Products/Release-iphoneos/AnimenzPlayer.app"
 /usr/bin/security cms -D -i "$release_iphone_app/embedded.mobileprovision" |
   /usr/bin/plutil -extract ExpirationDate raw -o - -
 ```
@@ -40,4 +52,4 @@ Check the signed app's `application-identifier` against the existing installatio
 
 Wait for F5's preservation checks before the first upgrade of the Maintainer's installation. Record a known favorite, recent history order, and a saved playback position on each device. Quit the Mac app and replace it at its existing install location. Install the signed iPhone build over the current one through Xcode's Devices and Simulators window. Keep the existing iPhone app installed throughout. Deleting it erases its library and saved state.
 
-On each device, check the installed build, library, favorite, history, and resume position, then play a track. To verify the weekly routine, repeat the iPhone check after its current provisioning profile expires. Keep the new release's actual expiry date. The Maintainer confirms the first successful replacement on both devices.
+On each device, check the installed build, library, favorite, history, and resume position, then play a track. To verify the weekly routine, repeat the iPhone check after its current provisioning profile expires. After installing the replacement, record its commit, build number, and profile expiry together. The Maintainer confirms the first successful replacement on both devices and the expired iPhone replacement.

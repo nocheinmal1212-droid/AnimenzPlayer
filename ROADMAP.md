@@ -156,7 +156,7 @@ Make the repository a place where change is cheap, safe, and checkable. This pha
 - **Why:** Unsupported targets add build and review surface for nothing.
 - **Done when:** Build settings list only iOS and macOS destinations, and README and AGENTS facts agree.
 - **Depends on:** —
-- **Lead:** Tech Lead · **Status:** Ready
+- **Lead:** Tech Lead · **Status:** Done (Xcode destinations and both test suites verified)
 
 ### F7 A new build reaches the Maintainer's devices by one routine
 

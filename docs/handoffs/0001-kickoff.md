@@ -2,7 +2,7 @@
 
 - **From → To:** Design Owner → Tech Lead
 - **Goals:** Phase 1 (F1–F7), U1
-- **Status:** Open (still valid after the product change; see [0003](0003-product-change.md))
+- **Status:** Open (2026-12-08, [baseline screenshots delivered](0002-baseline-screenshots.md) and Foundation checkpoint pending)
 
 ## Context
 

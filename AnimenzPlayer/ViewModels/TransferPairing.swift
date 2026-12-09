@@ -5,6 +5,16 @@ import Network
 @MainActor
 final class TransferPairing: ObservableObject {
     @Published private(set) var message: String?
+    private let library: LibraryStore?
+
+    init(library: LibraryStore? = nil) {
+        self.library = library
+        #if os(iOS)
+        discoveryObservation = discovery.$peers.sink { [weak self] peers in
+            self?.startMediaPullIfAvailable(peers: peers)
+        }
+        #endif
+    }
 
     #if os(macOS)
     let listener = TransferListener()
@@ -83,9 +93,9 @@ final class TransferPairing: ObservableObject {
 
     private func startListener(with identity: TransferIdentity) throws {
         guard listener.state != .ready, listener.state != .starting else { return }
-        let suffix = identity.fingerprint.prefix(4).map { String(format: "%02X", $0) }.joined()
-        try listener.start(identity: identity.identity, serviceName: "Animenz Library \(suffix)") { [weak self] bytes in
-            self?.respond(to: bytes) ?? Data()
+        let serviceName = TransferPairingProtocol.serviceName(fingerprint: identity.fingerprint)
+        try listener.start(identity: identity.identity, serviceName: serviceName) { [weak self] bytes in
+            await self?.respond(to: bytes) ?? .message(Data())
         }
         message = nil
     }
@@ -97,7 +107,18 @@ final class TransferPairing: ObservableObject {
         pairingCode = nil
     }
 
-    private func respond(to data: Data) -> Data {
+    private func respond(to data: Data) async -> TransferReply {
+        typealias Media = TransferMediaProtocol
+        if let request = try? JSONDecoder().decode(Media.Request.self, from: data) {
+            guard request.isValid, authority.authenticates(request.credential) else {
+                return .message(Media.encodeResponse(Media.Response(status: .rejected)))
+            }
+            guard let library = library?.runtimeLibrary else {
+                return .message(Media.encodeResponse(Media.Response(status: .unavailable)))
+            }
+            return await TransferMediaServer(library: library).respond(to: request)
+        }
+
         typealias Wire = TransferPairingProtocol
         var response = Wire.Response(status: .rejected)
         do {
@@ -114,12 +135,20 @@ final class TransferPairing: ObservableObject {
             message = "The Mac couldn’t save the pairing in Keychain."
             response = Wire.Response(status: .unavailable)
         }
-        return (try? JSONEncoder().encode(response)) ?? Data()
+        return .message((try? JSONEncoder().encode(response)) ?? Data())
     }
     #elseif os(iOS)
+    enum MediaPullStatus {
+        case waitingForMac
+        case receiving
+        case upToDate
+        case interrupted
+    }
+
     let discovery = TransferDiscovery()
     @Published private(set) var isPaired = false
     @Published private(set) var isWorking = false
+    @Published private(set) var mediaPullStatus: MediaPullStatus = .waitingForMac
 
     private struct PairedMac: Codable {
         let fingerprint: Data
@@ -130,8 +159,45 @@ final class TransferPairing: ObservableObject {
     private var pairedMac: PairedMac?
     private var pendingAttempt: (invitation: TransferPairingProtocol.Invitation, secret: Data)?
     private var requestTask: Task<Void, Never>?
+    private var discoveryObservation: AnyCancellable?
+    private var mediaPullTask: Task<Void, Never>?
+    private var mediaPullPeer: NWEndpoint?
+    private var inForeground = false
+    private var isPairingSheetOpen = false
 
     func beginDiscovery() {
+        isPairingSheetOpen = true
+        loadPairedMac()
+        discovery.start()
+    }
+
+    func endDiscovery() {
+        isPairingSheetOpen = false
+        cancelRequest()
+        if !isPaired || !inForeground { discovery.stop() }
+    }
+
+    func setForeground(_ active: Bool) {
+        guard inForeground != active else { return }
+        inForeground = active
+        if active {
+            loadPairedMac()
+            if isPaired || isPairingSheetOpen { discovery.start() }
+            startMediaPullIfAvailable(peers: discovery.peers)
+        } else {
+            cancelRequest()
+            cancelMediaPull()
+            mediaPullStatus = .waitingForMac
+            discovery.stop()
+        }
+    }
+
+    func retryMediaPull() {
+        cancelMediaPull()
+        startMediaPullIfAvailable(peers: discovery.peers)
+    }
+
+    private func loadPairedMac() {
         do {
             let data = try TransferKeychain.load(Self.macAccount)
             let saved = try data.map { try JSONDecoder().decode(PairedMac.self, from: $0) }
@@ -143,12 +209,6 @@ final class TransferPairing: ObservableObject {
         } catch {
             message = "The iPhone couldn’t read the pairing from Keychain."
         }
-        discovery.start()
-    }
-
-    func endDiscovery() {
-        cancelRequest()
-        discovery.stop()
     }
 
     func pair(code: String, with peer: TransferPeer) {
@@ -182,6 +242,7 @@ final class TransferPairing: ObservableObject {
                 self.isPaired = true
                 self.pendingAttempt = nil
                 self.message = "Paired with the Mac."
+                self.startMediaPullIfAvailable(peers: self.discovery.peers)
             }
         } catch {
             message = "The iPhone couldn’t start pairing. Try again."
@@ -206,6 +267,8 @@ final class TransferPairing: ObservableObject {
             pairedMac = nil
             pendingAttempt = nil
             isPaired = false
+            cancelMediaPull()
+            mediaPullStatus = .waitingForMac
             message = nil
         } catch {
             message = "The iPhone couldn’t remove the pairing from Keychain."
@@ -252,6 +315,46 @@ final class TransferPairing: ObservableObject {
         requestTask?.cancel()
         requestTask = nil
         isWorking = false
+    }
+
+    private func startMediaPullIfAvailable(peers: [TransferPeer]) {
+        guard inForeground, let pairedMac, let library, let runtimeLibrary = library.runtimeLibrary else { return }
+        let serviceName = TransferPairingProtocol.serviceName(fingerprint: pairedMac.fingerprint)
+        guard let peer = peers.first(where: { $0.name == serviceName || $0.name.hasPrefix(serviceName + " (") }) else {
+            cancelMediaPull()
+            mediaPullStatus = .waitingForMac
+            return
+        }
+        guard peer.endpoint != mediaPullPeer else { return }
+
+        cancelMediaPull()
+        mediaPullPeer = peer.endpoint
+        mediaPullStatus = .receiving
+        let client = TransferMediaClient(endpoint: peer.endpoint, fingerprint: pairedMac.fingerprint, credential: pairedMac.credential)
+        let pull = TransferMediaPull(
+            library: runtimeLibrary,
+            catalog: { try await client.catalog(after: $0) },
+            descriptor: { try await client.descriptor(id: $0) },
+            download: { try await client.download(id: $0, artwork: $1, to: $2, byteCount: $3) }
+        )
+        mediaPullTask = Task { [weak self] in
+            defer {
+                if !Task.isCancelled { self?.mediaPullTask = nil }
+            }
+            do {
+                try await pull.run { library.reload() }
+                try Task.checkCancellation()
+                self?.mediaPullStatus = .upToDate
+            } catch {
+                if !Task.isCancelled { self?.mediaPullStatus = .interrupted }
+            }
+        }
+    }
+
+    private func cancelMediaPull() {
+        mediaPullTask?.cancel()
+        mediaPullTask = nil
+        mediaPullPeer = nil
     }
     #endif
 

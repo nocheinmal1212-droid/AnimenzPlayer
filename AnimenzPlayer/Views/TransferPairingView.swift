@@ -132,6 +132,7 @@ private struct PhoneTransferPairingView: View {
             }
             if pairing.isPaired {
                 Section("Paired Mac") {
+                    mediaPullStatus
                     Button("Check Connection") {
                         if let selectedPeer { pairing.checkConnection(with: selectedPeer) }
                     }
@@ -167,6 +168,21 @@ private struct PhoneTransferPairingView: View {
         }
         .onChange(of: pairing.isPaired) { _, isPaired in
             if isPaired { code = "" }
+        }
+    }
+
+    @ViewBuilder
+    private var mediaPullStatus: some View {
+        switch pairing.mediaPullStatus {
+        case .waitingForMac:
+            Text("Waiting for the paired Mac.")
+        case .receiving:
+            ProgressView("Receiving library items…")
+        case .upToDate:
+            Text("Library is up to date.")
+        case .interrupted:
+            Text("Library transfer was interrupted.")
+            Button("Retry Transfer") { pairing.retryMediaPull() }
         }
     }
 

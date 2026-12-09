@@ -71,6 +71,8 @@ Keep the Mac app open and sharing, with both devices awake on the same local net
 
 If the code expired, generate a fresh pairing code. If the Mac has revoked the pairing, choose **Forget Mac** on the iPhone and pair again. If a development build reports a Keychain error, check the app is signed with the existing development identity and unlock Keychain if prompted.
 
+If library transfer stops, check the Mac is still awake and sharing and the iPhone has space for the next item. Bring the app to the foreground or choose **Retry Transfer** in **Device Pairing**. Items already copied are available while you retry.
+
 ## XCTest build errors
 
 For `Unable to find module dependency: 'XCTest'`, confirm test files belong only to `AnimenzPlayerTests`, not the app target. The checked-in test target already configures its Test Host and Bundle Loader; avoid creating a second target.

@@ -6,6 +6,11 @@ enum TransferPairingProtocol {
     static let secretLength = 32
     static let invitationLifetime: Duration = .seconds(600)
 
+    static func serviceName(fingerprint: Data) -> String {
+        let suffix = fingerprint.prefix(4).map { String(format: "%02X", $0) }.joined()
+        return "Animenz Library \(suffix)"
+    }
+
     struct Invitation: Equatable {
         private static let prefix = "ANIMENZ1-"
 
@@ -85,6 +90,10 @@ enum TransferPairingProtocol {
             closeOffer()
         }
 
+        func authenticates(_ supplied: Data) -> Bool {
+            supplied.count == secretLength && credential.map { secretsMatch($0, supplied) } == true
+        }
+
         mutating func respond(
             to request: Request,
             now: ContinuousClock.Instant,
@@ -96,7 +105,7 @@ enum TransferPairingProtocol {
 
             switch request.action {
             case .authenticate:
-                let valid = request.attempt == nil && credential.map { secretsMatch($0, request.secret) } == true
+                let valid = request.attempt == nil && authenticates(request.secret)
                 return Response(status: valid ? .authenticated : .rejected)
             case .pair:
                 guard let offer, now < offer.expiration, let attempt = request.attempt, attempt.count == secretLength,

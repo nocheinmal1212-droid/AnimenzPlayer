@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 extension RuntimeLibrary {
-    struct TransferDescriptor: Codable {
+    nonisolated struct TransferDescriptor: Codable, Sendable {
         static let currentVersion = 1
 
         let version: Int
@@ -10,9 +10,14 @@ extension RuntimeLibrary {
         let manifest: Manifest
         let audio: FileFingerprint
         let artwork: FileFingerprint?
+
+        var isValid: Bool {
+            version == Self.currentVersion && manifest.isInstallable && audio.isValid && artwork?.isValid != false
+                && (manifest.artwork == nil) == (artwork == nil)
+        }
     }
 
-    struct FileFingerprint: Codable, Equatable {
+    nonisolated struct FileFingerprint: Codable, Equatable, Sendable {
         let byteCount: UInt64
         let sha256: Data
 
@@ -24,7 +29,9 @@ extension RuntimeLibrary {
 
             var count: UInt64 = 0
             var hash = SHA256()
-            while let chunk = try file.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            while true {
+                try Task.checkCancellation()
+                guard let chunk = try file.read(upToCount: 1024 * 1024), !chunk.isEmpty else { break }
                 count += UInt64(chunk.count)
                 hash.update(data: chunk)
             }
@@ -34,18 +41,18 @@ extension RuntimeLibrary {
         }
     }
 
-    struct TransferSource {
+    nonisolated struct TransferSource: Sendable {
         let descriptor: TransferDescriptor
         let audioURL: URL
         let artworkURL: URL?
     }
 
-    enum TransferReceipt: Equatable {
+    nonisolated enum TransferReceipt: Equatable, Sendable {
         case installed
         case alreadyPresent
     }
 
-    enum TransferError: Error, Equatable {
+    nonisolated enum TransferError: Error, Equatable {
         case unavailableItem
         case invalidDescriptor
         case damagedMedia

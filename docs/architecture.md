@@ -12,10 +12,12 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `LibraryStore` | Bundled migration at startup and publication of Music and ordered Lecture courses in one snapshot after catalog changes |
 | `RuntimeLibrary` | Validation, installation, removal, discovery, and transfer of item packages in app-owned storage |
 | `BundledMusicMigration` | One-time copy of bundled Music and artwork into runtime item packages |
-| `TransferPairing` | Sharing and discovery lifetimes, and pairing intents from the Device Pairing sheet |
-| `TransferDiscovery` / `TransferListener` / `TransferConnection` | Bonjour discovery and advertising, pinned TLS, and bounded pairing exchanges |
+| `TransferPairing` | Sharing, discovery, foreground pull, and Device Pairing intents and lifetimes |
+| `TransferDiscovery` / `TransferListener` / `TransferConnection` | Bonjour discovery and advertising, pinned TLS, and bounded requests and file streams |
 | `TransferIdentity` / `TransferKeychain` | Mac TLS identity generation and device-local storage of the identity and pairing credentials |
 | `TransferPairingProtocol` | Versioned pairing requests, time-limited invitations, credential issuance, and authentication |
+| `TransferMediaProtocol` / `TransferMediaServer` / `TransferMediaClient` | Authenticated catalog pages, transfer descriptors, and media requests |
+| `TransferMediaPull` | Foreground pull ordering, cancellation, staging, duplicate checks, and installation |
 | `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |
 | `PlaybackScope` / `PlayQueue` | Scope value/snapshot and ordered traversal, shuffle, previous/next, repeat-aware completion |
@@ -48,15 +50,21 @@ Audio and artwork paths in the manifest are filenames within the item directory.
 
 An app workflow passes prepared media to `LibraryStore.install` with its manifest and UUID. The catalog validates a staged copy, then publishes it in one move. An existing item with the same UUID stays intact. Removal hides the package in one move before deleting its files. Both operations refresh the visible snapshot on success. Startup removes staging directories left by exited processes. Bundled copies can be removed once migration completes.
 
-The transfer descriptor carries a runtime item's UUID, its existing manifest, and the byte count and SHA-256 digest of each media file. This preserves lecture course identity and position across copies. Only items added at runtime are eligible for export. The receiver checks the staged bytes before publishing the package. An identical retry succeeds using the installed copy. A conflict keeps the installed package intact. The descriptor and installer work with local files. Streaming media and refreshing the catalog on receipt belong to the foreground sync integration.
+The transfer descriptor carries a runtime item's UUID, its existing manifest, and the byte count and SHA-256 digest of each media file. This preserves lecture course identity and position across copies. Only items added at runtime are eligible for export. The receiver checks the staged bytes before publishing the package. An identical retry succeeds using the installed copy. A conflict keeps the installed package intact.
 
 ## Device pairing
 
-The iPhone browses for the Mac's Bonjour service while Device Pairing is open. The Mac starts sharing when asked and resumes on app launch if a phone is paired. Both bundles declare the service and the local network usage description. The Mac app sandbox grants incoming network connections.
+The iPhone browses for the Mac's Bonjour service in Device Pairing and automatically on foreground entry when paired. The Mac starts sharing when asked and resumes on app launch if a phone is paired. Both bundles declare the service and the local network usage description. The Mac app sandbox grants incoming network connections.
 
 At setup, the Mac generates a P-256 TLS identity for this app. The invitation contains the full SHA-256 pin of the Mac certificate and a random secret valid for ten minutes. The iPhone receives the invitation out of band and checks the exact certificate in the TLS 1.3 handshake before sending the secret. The Mac issues a separate random credential to one phone. The signed Mac build uses its login Keychain for the identity and credential. The iPhone stores its pairing in its app's device-only Keychain. The same in-session attempt can retry an interrupted reply during the invitation's lifetime. The Mac can revoke the credential independently.
 
 Each pairing connection carries a length-prefixed request and response with limits on frame size, connection lifetime, and concurrent connections. Connection checks verify the Mac pin and the iPhone credential again. [Apple local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) · [TLS identities in Network.framework](https://developer.apple.com/documentation/network/creating-an-identity-for-local-network-tls)
+
+## Foreground media transfer
+
+After discovering the paired Mac, the iPhone requests its catalog in ordered pages of up to 64 runtime item IDs. Every request uses a certificate-pinned connection and the paired phone credential. The phone skips complete local items and pulls missing items sequentially. It receives each audio or artwork file in bounded chunks, checking the announced length before opening a new staging file.
+
+The catalog installer checks the staged bytes and publishes each complete item before the library refreshes. The UUID identifies an immutable package for the pull. The receiver retains any complete local package with that ID. If an item is unavailable on the Mac, later items can still arrive and the pull reports that some work remains. Backgrounding the app or losing the Mac cancels the active pull. The app removes its staging files and resumes with the remaining items on the next pull.
 
 ## Search and scope
 

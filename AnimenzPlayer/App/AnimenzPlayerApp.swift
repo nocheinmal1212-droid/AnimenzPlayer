@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 #if os(macOS)
@@ -6,8 +7,10 @@ import AppKit
 
 @main
 struct AnimenzPlayerApp: App {
-    @StateObject private var player = AnimenzPlayerApp.makePlayer()
-    @StateObject private var transferPairing = TransferPairing()
+    @StateObject private var services = Services()
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
 
     #if os(macOS)
     init() {
@@ -28,24 +31,35 @@ struct AnimenzPlayerApp: App {
         #endif
     }
 
-    private static func makePlayer() -> PlayerViewModel {
-        // The unit test runner hosts tests inside this app. Each test supplies
-        // its own fixtures, so the host must leave the installed library alone.
-        let stateURL = isTestHost ? nil : PersistenceStore.defaultFileURL()
-        let libraryRoot = stateURL?.deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
-        let library = isTestHost ? LibraryStore(autoload: false) : LibraryStore(libraryRoot: libraryRoot)
-        return PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
+    private final class Services: ObservableObject {
+        let player: PlayerViewModel
+        let transferPairing: TransferPairing
+
+        init() {
+            // The test host leaves the actual library alone. Tests supply fixtures.
+            let stateURL = AnimenzPlayerApp.isTestHost ? nil : PersistenceStore.defaultFileURL()
+            let libraryRoot = stateURL?.deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
+            let library = AnimenzPlayerApp.isTestHost ? LibraryStore(autoload: false) : LibraryStore(libraryRoot: libraryRoot)
+            player = PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
+            transferPairing = TransferPairing(library: library)
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(player)
-                .environmentObject(transferPairing)
+                .environmentObject(services.player)
+                .environmentObject(services.transferPairing)
                 #if os(macOS)
             .frame(minWidth: 500, minHeight: 600)
             .task {
-                if !Self.isTestHost { transferPairing.restoreSharing() }
+                if !Self.isTestHost { services.transferPairing.restoreSharing() }
+            }
+                #elseif os(iOS)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                guard !Self.isTestHost else { return }
+                if phase == .active { services.transferPairing.setForeground(true) }
+                if phase == .background { services.transferPairing.setForeground(false) }
             }
                 #endif
         }
@@ -53,7 +67,7 @@ struct AnimenzPlayerApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             ReleaseAboutCommands()
-            PlaybackCommands(player: player)
+            PlaybackCommands(player: services.player)
         }
         #endif
     }

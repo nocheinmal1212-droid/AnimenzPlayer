@@ -12,7 +12,7 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="YES"
+   <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="NO"
       selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB">
       <Testables>
@@ -24,6 +24,9 @@
             </BuildableReference>
          </TestableReference>
       </Testables>
+      <EnvironmentVariables>
+         <EnvironmentVariable key="ANIMENZ_TEST_HOST" value="1" isEnabled="YES" />
+      </EnvironmentVariables>
    </TestAction>
    <LaunchAction buildConfiguration="Debug" launchStyle="0" useCustomWorkingDirectory="NO"
       selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB"

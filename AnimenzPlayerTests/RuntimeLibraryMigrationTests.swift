@@ -32,8 +32,7 @@ final class RuntimeLibraryMigrationTests: XCTestCase {
         let legacyURL = directory.appendingPathComponent("player-state.json")
         try originalState.write(to: versionOneURL)
 
-        XCTAssertEqual(try BundledMusicMigration(root: root).run(tracks: [Track(url: second), Track(url: first)]), .completed)
-        let library = LibraryStore(runtimeLibrary: RuntimeLibrary(root: root))
+        let library = LibraryStore(libraryRoot: root) { [Track(url: second), Track(url: first)] }
         let copiedPrelude = try XCTUnwrap(library.tracks.first)
         XCTAssertEqual(library.tracks.map(\.title), ["Prelude", "Coda"])
         XCTAssertNotEqual(copiedPrelude.url, first)
@@ -57,5 +56,59 @@ final class RuntimeLibraryMigrationTests: XCTestCase {
         player.flushPendingState()
         XCTAssertEqual(try Data(contentsOf: versionOneURL), originalState)
         XCTAssertEqual(PersistenceStore(fileURL: legacyURL).state, persistence.state)
+    }
+
+    func testInterruptedStartupKeepsBundledMusicAndExistingRuntimeLectures() async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let bundle = directory.appendingPathComponent("Player.app/Music", isDirectory: true)
+        let root = directory.appendingPathComponent("Library", isDirectory: true)
+        try files.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: directory) }
+
+        let first = Track(url: bundle.appendingPathComponent("001 - Prelude.m4a"))
+        let second = Track(url: bundle.appendingPathComponent("002 - Coda.m4a"))
+        try Data([0]).write(to: first.url)
+        try Data([1]).write(to: second.url)
+
+        let reference = directory.appendingPathComponent("Reference", isDirectory: true)
+        _ = try BundledMusicMigration(root: reference).run(tracks: [second])
+        let secondID = try XCTUnwrap(RuntimeLibrary(root: reference).scan().music.first?.id)
+
+        let runtime = RuntimeLibrary(root: root)
+        let lectureID = UUID()
+        let course = RuntimeLibrary.CourseMembership(id: UUID(), title: "A Course", position: 1)
+        let lecture = RuntimeLibrary.Manifest(
+            version: 1, collection: .lectures, title: "A Lecture", audio: "lecture.m4a",
+            artwork: nil, course: course, bundledFilename: nil
+        )
+        try runtime.install(id: lectureID, manifest: lecture, audioURL: first.url, artworkURL: nil)
+        let conflict = root.appendingPathComponent(RuntimeLibrary.packageName(for: secondID))
+        try Data([2]).write(to: conflict)
+
+        let library = LibraryStore(libraryRoot: root) { [first, second] }
+        let copied = try XCTUnwrap(runtime.scan().music.first)
+        XCTAssertEqual(copied.bundledFilename, first.url.lastPathComponent)
+        XCTAssertEqual(library.tracks, [first, second])
+        XCTAssertEqual(library.courses.first?.tracks.first?.savedReference, .runtime(id: lectureID))
+        XCTAssertThrowsError(try library.remove(id: copied.id)) {
+            XCTAssertEqual($0 as? LibraryStore.MutationError, .bundledMigrationPending)
+        }
+
+        try files.removeItem(at: conflict)
+        library.reload()
+        XCTAssertEqual(library.tracks, [first, second])
+        let reopened = LibraryStore(libraryRoot: root) { [first, second] }
+        XCTAssertEqual(reopened.tracks.map(\.savedReference), [first.savedReference, second.savedReference])
+        XCTAssertEqual(reopened.tracks.first?.url, copied.audioURL)
+        XCTAssertEqual(reopened.courses, library.courses)
+
+        try reopened.remove(id: copied.id)
+        let afterRemoval = LibraryStore(libraryRoot: root) {
+            XCTFail("Completed migration should not scan the bundle again")
+            return [first, second]
+        }
+        XCTAssertEqual(afterRemoval.tracks.map(\.savedReference), [second.savedReference])
+        XCTAssertEqual(try Data(contentsOf: first.url), Data([0]))
     }
 }

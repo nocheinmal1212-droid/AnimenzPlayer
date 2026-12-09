@@ -33,7 +33,7 @@ struct BundledMusicMigration {
     let root: URL
     private let fileManager = FileManager.default
 
-    func run(tracks: [Track]) throws -> Outcome {
+    func run(tracks bundledTracks: @autoclosure () -> [Track]) throws -> Outcome {
         guard root.isFileURL, root.path == root.standardizedFileURL.path else { throw MigrationError.invalidDestination }
         if let type = try fileType(at: root), type != .typeDirectory {
             throw MigrationError.invalidDestination
@@ -46,6 +46,7 @@ struct BundledMusicMigration {
             }
             return .alreadyCompleted
         }
+        let tracks = bundledTracks()
         guard !tracks.isEmpty else { return .noSource }
 
         let candidates = try prepare(tracks)

@@ -14,13 +14,15 @@ final class PlayerViewModel: ObservableObject {
 
     @Published var isShuffled: Bool = false {
         didSet {
-            guard isShuffled != queue.isShuffled else { return }
-            queue.setShuffled(isShuffled)
+            guard isShuffled != oldValue else { return }
+            if !currentScope.isCourse { queue.setShuffled(isShuffled) }
             session.saveShuffle(isShuffled)
         }
     }
 
     var tracks: [Track] { library.tracks }
+    var lectureCourses: [LibraryStore.Course] { library.snapshot.courses }
+    var isPlayingLecture: Bool { currentTrack?.courseID != nil }
 
     /// Playback progress carrier. Kept on a dedicated observable so 4 Hz
     /// engine ticks don't invalidate every view that observes `self`.
@@ -72,6 +74,7 @@ final class PlayerViewModel: ObservableObject {
     private(set) var playbackTask: Task<Void, Never>?
     private var playbackRequest = 0
     private var shouldAutoplay = false
+    private var lectureAtEnd: Track?
 
     // MARK: - Init
 
@@ -167,10 +170,13 @@ final class PlayerViewModel: ObservableObject {
         shouldAutoplay = true
         if playbackTask != nil {
             isPlaying = true  // The load may finish, but only this intent can start it.
-        } else if currentTrack != nil {
-            engine.play()
-        } else if let first = queue.current ?? tracks.first {
-            _ = queue.jump(to: first)
+        } else if let currentTrack {
+            if lectureAtEnd == currentTrack {
+                startPlayback(currentTrack)
+            } else {
+                engine.play()
+            }
+        } else if let first = queue.current {
             startPlayback(first)
         } else {
             shouldAutoplay = false
@@ -188,8 +194,7 @@ final class PlayerViewModel: ObservableObject {
         // >3s in: restart current track instead of going back — matches
         // iOS Music and the original app's behavior.
         if progress > 3 {
-            Task { await engine.seek(to: 0) }
-            progressModel.progress = 0
+            seek(to: 0, source: source)
             return
         }
         guard let track = queue.retreat() else { return }
@@ -198,6 +203,7 @@ final class PlayerViewModel: ObservableObject {
 
     func seek(to time: Double, source: String = "interface") {
         logContext("intent.seek", ["source": source, "target": String(time)])
+        lectureAtEnd = nil
         progressModel.progress = time
         Task { await engine.seek(to: time) }
     }
@@ -210,10 +216,11 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func isFavorite(_ track: Track) -> Bool {
-        listeningState.isFavorite(track)
+        track.courseID == nil && listeningState.isFavorite(track)
     }
 
     func toggleFavorite(_ track: Track) {
+        guard track.courseID == nil else { return }
         if listeningState.toggleFavorite(track) {
             Haptics.play(.success)
         }
@@ -239,6 +246,14 @@ final class PlayerViewModel: ObservableObject {
 
     // MARK: - Scope intents
 
+    func playLecture(_ track: Track, in course: LibraryStore.Course) {
+        play(track, inScope: .course(id: course.id, title: course.title))
+    }
+
+    func lectureStatus(for track: Track) -> LectureListeningStatus {
+        session.lectureStatus(for: track)
+    }
+
     /// Play `track`, restricting the queue to `scope`'s tracks. Next /
     /// previous / shuffle / repeat subsequently act within scope.
     ///
@@ -246,31 +261,24 @@ final class PlayerViewModel: ObservableObject {
     /// surfaces `.noTracksAvailable` and leaves the queue untouched.
     func play(_ track: Track, inScope newScope: PlaybackScope) {
         logContext("intent.select_track", ["source": "interface", "targetTrack": PlaybackDiagnostics.trackID(track.url)])
-        let scopeTracks = tracksForScope(newScope, in: tracks)
-        guard !scopeTracks.isEmpty, scopeTracks.contains(track) else {
+        let scopeTracks = tracksForScope(newScope, in: library.snapshot)
+        guard let selected = scopeTracks.first(where: { $0 == track }) else {
             currentError = .noTracksAvailable
             return
         }
         // `preservingCurrent: false` resets position to 0 and rebuilds the
         // shuffle order for the new list; jump(to:) then lands the play
         // head on the requested track.
-        queue.setTracks(scopeTracks, preservingCurrent: false)
-        if currentScope != newScope {
-            currentScope = newScope
-        }
-        guard queue.jump(to: track) != nil else {
-            currentError = .noTracksAvailable
-            return
-        }
-        startPlayback(track)
+        setQueue(scopeTracks, scope: newScope, preservingCurrent: false)
+        queue.jump(to: selected)
+        startPlayback(selected)
     }
 
     /// Reset scope to `.all`, preserving the currently-playing track.
     /// Called by the ScopeIndicator's "X" button.
     func clearScope() {
-        guard currentScope != .all else { return }
-        queue.setTracks(tracks, preservingCurrent: true)
-        currentScope = .all
+        guard currentScope != .all, !currentScope.isCourse else { return }
+        setQueue(tracks, scope: .all)
     }
 
     // MARK: - Lifecycle hooks
@@ -278,7 +286,7 @@ final class PlayerViewModel: ObservableObject {
     /// Call from `ScenePhase == .background` (or app termination on macOS) to
     /// make sure last-position state hits disk before the process is snapshotted.
     func flushPendingState() {
-        let track = playbackTask == nil ? currentTrack : nil
+        let track = playbackTask == nil && currentTrack != lectureAtEnd ? currentTrack : nil
         session.flush(track: track, position: progress)
     }
 
@@ -288,7 +296,7 @@ final class PlayerViewModel: ObservableObject {
         engine.onTimeChange = { [weak self] time in
             guard let self else { return }
             self.progressModel.progress = time
-            guard self.playbackTask == nil, let track = self.currentTrack else { return }
+            guard self.playbackTask == nil, let track = self.currentTrack, track != self.lectureAtEnd else { return }
             self.session.savePositionIfDue(time, for: track)
         }
         engine.onDurationChange = { [weak self] dur in
@@ -313,13 +321,17 @@ final class PlayerViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
+        session.lectureStatusChanges
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+
         // Use the emitted snapshot because the library's property still holds
         // its previous value when @Published sends the update.
-        library.$tracks
-            .sink { [weak self] tracks in
+        library.$snapshot
+            .sink { [weak self] snapshot in
                 guard let self else { return }
                 self.objectWillChange.send()
-                self.reapplyScopeAfterLibraryChange(tracks)
+                self.reapplyScopeAfterLibraryChange(snapshot)
             }
             .store(in: &cancellables)
     }
@@ -374,7 +386,12 @@ final class PlayerViewModel: ObservableObject {
     /// "end of track", we don't start the next one even if repeat mode would
     /// normally advance.
     private func handleTrackFinished() {
+        guard playbackTask == nil else { return }
         logContext("queue.track_finished")
+        if let currentTrack, currentTrack.courseID != nil {
+            lectureAtEnd = currentTrack
+            session.finishLecture(currentTrack)
+        }
         let wasEndOfTrackTimer: Bool
         if case .endOfTrack = sleepTimer.mode { wasEndOfTrackTimer = true } else { wasEndOfTrackTimer = false }
 
@@ -387,7 +404,7 @@ final class PlayerViewModel: ObservableObject {
             return
         }
 
-        let outcome = queue.advanceForFinish(repeatMode: repeatMode)
+        let outcome = queue.advanceForFinish(repeatMode: currentScope.isCourse ? .off : repeatMode)
         switch outcome {
         case .stop:
             logContext("queue.stop_at_end")
@@ -401,7 +418,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private func restorePlayback() {
-        let state = session.restoration(in: tracks)
+        let state = session.restoration(in: tracks, lectureCourses: lectureCourses)
 
         // These setters also restore queue shuffle and re-save the same preferences.
         if isShuffled != state.isShuffled {
@@ -410,10 +427,7 @@ final class PlayerViewModel: ObservableObject {
         if repeatMode != state.repeatMode {
             repeatMode = state.repeatMode
         }
-        if case .search(_, let results) = state.scope {
-            queue.setTracks(results, preservingCurrent: true)
-            currentScope = state.scope
-        }
+        setQueue(tracksForScope(state.scope, in: library.snapshot), scope: state.scope)
 
         guard let track = state.lastTrack else { return }
 
@@ -452,26 +466,35 @@ final class PlayerViewModel: ObservableObject {
 
     /// Resolve a scope to its ordered list of tracks. Search scopes carry
     /// their own snapshot; the other cases derive from current state.
-    private func tracksForScope(_ scope: PlaybackScope, in tracks: [Track]) -> [Track] {
+    private func tracksForScope(_ scope: PlaybackScope, in snapshot: LibraryStore.Snapshot) -> [Track] {
         switch scope {
-        case .all: return tracks
-        case .favorites: return listeningState.favoriteTracks(in: tracks)
-        case .recent: return listeningState.recentlyPlayedTracks(in: tracks)
+        case .all: return snapshot.music
+        case .favorites: return listeningState.favoriteTracks(in: snapshot.music)
+        case .recent: return listeningState.recentlyPlayedTracks(in: snapshot.music)
         case .search(_, let results): return results
+        case .course(let id, _): return snapshot.courses.first { $0.id == id }?.tracks ?? []
         }
+    }
+
+    private func setQueue(_ tracks: [Track], scope: PlaybackScope, preservingCurrent: Bool = true) {
+        queue.setTracks(tracks, preservingCurrent: preservingCurrent)
+        queue.setShuffled(!scope.isCourse && isShuffled)
+        if currentScope != scope { currentScope = scope }
     }
 
     /// Rebuilds the queue after a library rescan so playback never points at
     /// stale URLs. For `.search`, re-ranks with the new library; if nothing
     /// matches any more, silently drops back to `.all`.
-    private func reapplyScopeAfterLibraryChange(_ tracks: [Track]) {
+    private func reapplyScopeAfterLibraryChange(_ snapshot: LibraryStore.Snapshot) {
         switch currentScope {
         case .search(let query, _):
-            let results = SearchEngine.rank(query, in: tracks)
-            queue.setTracks(results.isEmpty ? tracks : results)
-            currentScope = results.isEmpty ? .all : .search(query: query, results: results)
-        case .all, .favorites, .recent:
-            queue.setTracks(tracksForScope(currentScope, in: tracks))
+            let results = SearchEngine.rank(query, in: snapshot.music)
+            setQueue(results.isEmpty ? snapshot.music : results, scope: results.isEmpty ? .all : .search(query: query, results: results))
+        case .course(let id, _):
+            let course = snapshot.courses.first { $0.id == id }
+            setQueue(course?.tracks ?? [], scope: course.map { .course(id: $0.id, title: $0.title) } ?? currentScope)
+        default:
+            setQueue(tracksForScope(currentScope, in: snapshot), scope: currentScope)
         }
     }
 
@@ -500,7 +523,7 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - Playback helper
 
     private func startPlayback(_ track: Track) {
-        if playbackTask == nil, let currentTrack {
+        if playbackTask == nil, let currentTrack, currentTrack != lectureAtEnd {
             session.saveTrack(currentTrack, position: engine.currentTime)
         }
         playbackRequest &+= 1
@@ -523,12 +546,22 @@ final class PlayerViewModel: ObservableObject {
         do {
             try await engine.load(url: track.url)
             guard revision == playbackRequest, !Task.isCancelled else { return }
+            var position: Double = 0
+            if track.courseID != nil {
+                let savedPosition = session.position(for: track)
+                if savedPosition > 0, savedPosition < engine.duration {
+                    await engine.seek(to: savedPosition)
+                    guard revision == playbackRequest, !Task.isCancelled else { return }
+                    position = savedPosition
+                }
+            }
             logContext("coordinator.load_returned", context)
-            if shouldAutoplay { engine.play() }
+            lectureAtEnd = nil
             currentTrack = track
-            progress = 0
-            session.saveTrack(track, position: 0)
-            listeningState.recordPlay(track)
+            progress = position
+            session.saveTrack(track, position: position)
+            if track.courseID == nil { listeningState.recordPlay(track) }
+            if shouldAutoplay { engine.play() }
             logContext("coordinator.load_committed", context)
         } catch is CancellationError {
             logContext("coordinator.load_cancelled", context)

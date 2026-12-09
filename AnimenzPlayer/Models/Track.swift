@@ -7,6 +7,7 @@ struct Track: Identifiable, Hashable {
     let title: String
     let index: Int
     let artworkURL: URL?
+    let courseID: UUID?
 
     init(url: URL) {
         self.id = url
@@ -15,17 +16,19 @@ struct Track: Identifiable, Hashable {
         let metadata = Self.metadata(for: url.lastPathComponent)
         self.index = metadata.index
         self.title = metadata.title
+        self.courseID = nil
 
         // Look for a sidecar thumbnail with the same base filename.
         // yt-dlp's --write-thumbnail writes e.g. "001 - Title [id].jpg"
         self.artworkURL = Self.findArtwork(for: url)
     }
 
-    init(runtimeItem item: RuntimeLibrary.Item) {
+    init(runtimeItem item: RuntimeLibrary.Item, courseID: UUID? = nil) {
         self.id = item.audioURL
         self.url = item.audioURL
         self.title = item.title
         self.artworkURL = item.artworkURL
+        self.courseID = courseID
         if let filename = item.bundledFilename {
             self.index = Self.metadata(for: filename).index
             self.savedReference = .bundled(filename: filename)

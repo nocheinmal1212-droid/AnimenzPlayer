@@ -8,6 +8,7 @@ final class PersistenceStore: ObservableObject {
     struct State: Codable, Equatable {
         var lastTrack: SavedTrackReference?
         var trackPositions: [SavedTrackReference: Double] = [:]
+        var lectureStatuses: [SavedTrackReference: LectureListeningStatus]?
         var isShuffled = false
         var repeatMode: RepeatMode = .off
         var favorites: Set<SavedTrackReference> = []

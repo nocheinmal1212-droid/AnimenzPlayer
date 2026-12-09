@@ -41,6 +41,107 @@ final class RuntimeLibraryTests: XCTestCase {
         }
     }
 
+    func testInstallAndRemovePublishTheExistingLibraryStoreSnapshot() async throws {
+        try withLibraryRoot { root in
+            let library = LibraryStore(runtimeLibrary: RuntimeLibrary(root: root))
+            let source = root.deletingLastPathComponent().appendingPathComponent("source.m4a")
+            let artwork = source.deletingPathExtension().appendingPathExtension("jpg")
+            try Data([0]).write(to: source)
+            try Data([1]).write(to: artwork)
+
+            let musicID = UUID()
+            try library.install(
+                id: musicID, manifest: manifest(title: "Piano", artwork: "cover.jpg"), audioURL: source, artworkURL: artwork)
+            let track = try XCTUnwrap(library.tracks.first)
+            XCTAssertEqual(track.savedReference, .runtime(id: musicID))
+            XCTAssertEqual(try Data(contentsOf: track.url), Data([0]))
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(track.artworkURL)), Data([1]))
+
+            let courseID = UUID()
+            let firstID = UUID()
+            let secondID = UUID()
+            let first = RuntimeLibrary.CourseMembership(id: courseID, title: "Course", position: 1)
+            let second = RuntimeLibrary.CourseMembership(id: courseID, title: "Course", position: 2)
+            try library.install(id: secondID, manifest: manifest(title: "Later", course: second), audioURL: source)
+            try library.install(id: firstID, manifest: manifest(title: "Earlier", course: first), audioURL: source)
+            XCTAssertEqual(library.courses.first?.tracks.map(\.title), ["Earlier", "Later"])
+            XCTAssertEqual(library.courses.first?.tracks.first?.courseID, courseID)
+            XCTAssertEqual(library.tracks, [track])
+
+            try library.remove(id: musicID)
+            try library.remove(id: musicID)
+            try library.remove(id: firstID)
+            XCTAssertTrue(library.tracks.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: track.url.path))
+            XCTAssertEqual(library.courses.first?.tracks.map(\.savedReference), [.runtime(id: secondID)])
+            XCTAssertEqual(try Data(contentsOf: source), Data([0]))
+            XCTAssertEqual(try Data(contentsOf: artwork), Data([1]))
+        }
+    }
+
+    func testFailedInstallLeavesNoPartialPackageOrReplacement() async throws {
+        try withLibraryRoot { root in
+            let library = LibraryStore(runtimeLibrary: RuntimeLibrary(root: root))
+            let source = root.deletingLastPathComponent().appendingPathComponent("source.m4a")
+            try Data([0]).write(to: source)
+
+            let missingArtwork = source.deletingPathExtension().appendingPathExtension("jpg")
+            XCTAssertThrowsError(
+                try library.install(
+                    id: UUID(), manifest: manifest(title: "Incomplete", artwork: "cover.jpg"), audioURL: source,
+                    artworkURL: missingArtwork
+                ))
+            XCTAssertTrue(library.tracks.isEmpty)
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+
+            let id = UUID()
+            try library.install(id: id, manifest: manifest(title: "Original"), audioURL: source)
+            let original = try XCTUnwrap(library.tracks.first)
+            try Data([1]).write(to: source)
+            XCTAssertThrowsError(try library.install(id: id, manifest: manifest(title: "Replacement"), audioURL: source)) {
+                XCTAssertEqual($0 as? RuntimeLibrary.MutationError, .itemAlreadyExists)
+            }
+            library.reload()
+            XCTAssertEqual(library.tracks.map(\.title), ["Original"])
+            XCTAssertEqual(try Data(contentsOf: original.url), Data([0]))
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [RuntimeLibrary.packageName(for: id)])
+        }
+    }
+
+    func testStartupDiscardsOnlyAbandonedWriterStages() async throws {
+        try withLibraryRoot { root in
+            let files = FileManager.default
+            let missingProcessID = Int32.max
+            let ownProcessID = ProcessInfo.processInfo.processIdentifier
+            func stagePath(owner: Int32) -> URL {
+                root.appendingPathComponent(".item-staging-\(owner)-\(UUID().uuidString)")
+            }
+
+            let installStage = stagePath(owner: missingProcessID)
+            let removeStage = stagePath(owner: missingProcessID)
+            let activeStage = stagePath(owner: ownProcessID)
+            let unrelatedDirectory = root.appendingPathComponent(".item-staging-\(missingProcessID)-other")
+            for directory in [installStage, removeStage, activeStage, unrelatedDirectory] {
+                try files.createDirectory(at: directory, withIntermediateDirectories: false)
+            }
+            try writePackage(in: installStage, files: [])
+            try writePackage(in: removeStage)
+            let keep = try writePackage(in: root, title: "Visible")
+            let regularFile = stagePath(owner: missingProcessID)
+            try Data([0]).write(to: regularFile)
+            let symlink = stagePath(owner: missingProcessID)
+            try files.createSymbolicLink(at: symlink, withDestinationURL: keep)
+
+            let library = LibraryStore(libraryRoot: root) { [] }
+            XCTAssertEqual(library.tracks.map(\.title), ["Visible"])
+            XCTAssertFalse(files.fileExists(atPath: installStage.path))
+            XCTAssertFalse(files.fileExists(atPath: removeStage.path))
+            for untouched in [activeStage, unrelatedDirectory, regularFile, symlink, keep] {
+                XCTAssertTrue(files.fileExists(atPath: untouched.path))
+            }
+        }
+    }
+
     func testIdentitiesSurviveRelocationAndIdenticalFilenames() async throws {
         try withLibraryRoot { root in
             let firstID = UUID()
@@ -140,6 +241,19 @@ final class RuntimeLibraryTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try body(root)
+    }
+
+    private func manifest(title: String, course: RuntimeLibrary.CourseMembership? = nil, artwork: String? = nil) -> RuntimeLibrary.Manifest
+    {
+        RuntimeLibrary.Manifest(
+            version: 1,
+            collection: course == nil ? .music : .lectures,
+            title: title,
+            audio: "audio.m4a",
+            artwork: artwork,
+            course: course,
+            bundledFilename: nil
+        )
     }
 
     @discardableResult

@@ -33,7 +33,7 @@ enum PlayerError: LocalizedError, Identifiable, Equatable {
         case .playbackFailed:
             return "Try playing the track again."
         case .noTracksAvailable:
-            return "Add audio files to the Music folder in the app bundle."
+            return "Choose an available item in your library."
         }
     }
 

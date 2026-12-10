@@ -48,7 +48,7 @@ struct AnimenzPlayerApp: App {
                 library: library,
                 engine: AVPlayerEngine(),
                 persistence: PersistenceStore(fileURL: stateURL),
-                lectureSpeedDefaults: AnimenzPlayerApp.isTestHost ? nil : .standard
+                lectureDefaults: AnimenzPlayerApp.isTestHost ? nil : .standard
             )
             transferPairing = TransferPairing(library: library)
         }

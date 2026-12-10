@@ -9,6 +9,11 @@ import UIKit
 import AppKit
 #endif
 
+enum LectureSkipDirection: Equatable, Sendable {
+    case backward
+    case forward
+}
+
 /// Intents that a remote control can trigger. Pure enum so the receiver
 /// (the view model) doesn't need to import MediaPlayer.
 enum NowPlayingIntent: Equatable {
@@ -18,6 +23,7 @@ enum NowPlayingIntent: Equatable {
     case next
     case previous
     case seek(Double)
+    case skipLecture(LectureSkipDirection, seconds: Double)
     case changePlaybackRate(Double)
 }
 
@@ -157,8 +163,12 @@ final class NowPlayingController {
 
     // MARK: - Remote commands
 
-    func setLecturePlaybackRateCommandEnabled(_ enabled: Bool) {
+    func updateLectureCommands(enabled: Bool, skipBackward: Double, skipForward: Double) {
         commands.changePlaybackRateCommand.isEnabled = enabled
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBackward)]
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForward)]
+        commands.skipBackwardCommand.isEnabled = enabled
+        commands.skipForwardCommand.isEnabled = enabled
     }
 
     private func registerCommands() {
@@ -197,6 +207,9 @@ final class NowPlayingController {
             return .success
         }
 
+        addSkipCommand(commands.skipBackwardCommand, direction: .backward)
+        addSkipCommand(commands.skipForwardCommand, direction: .forward)
+
         let rateCommand = commands.changePlaybackRateCommand
         rateCommand.supportedPlaybackRates = LecturePlaybackSpeed.options.map { NSNumber(value: Float($0)) }
         let changePlaybackRate: @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] event in
@@ -211,6 +224,21 @@ final class NowPlayingController {
             return .success
         }
         add(rateCommand, enabled: false, handler: changePlaybackRate)
+    }
+
+    private func addSkipCommand(_ command: MPSkipIntervalCommand, direction: LectureSkipDirection) {
+        let handler: @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus = { [weak self] event in
+            guard let event = event as? MPSkipIntervalCommandEvent, event.interval.isFinite, event.interval > 0 else {
+                return .commandFailed
+            }
+            guard event.command.isEnabled else { return .noActionableNowPlayingItem }
+            let seconds = event.interval
+            Task { @MainActor [weak self] in
+                self?.onCommand?(.skipLecture(direction, seconds: seconds))
+            }
+            return .success
+        }
+        add(command, enabled: false, handler: handler)
     }
 
     private func add(

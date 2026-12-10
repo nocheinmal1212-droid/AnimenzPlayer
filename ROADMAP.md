@@ -253,7 +253,7 @@ Carry the saved resume position into per-item progress and preserve the previous
   - The interval and speed logic has tests.
 - **Note:** Whether Music also shows skip and speed controls is a U1 decision. Until then they are hidden for Music.
 - **Depends on:** C1, F4
-- **Lead:** Tech Lead · **Status:** In progress. The lecture speed picker, global default, course overrides, and system rate command are implemented. Adjustable skips and verification on physical system control surfaces remain. See [handoff 0013](docs/handoffs/0013-lecture-speed-review.md).
+- **Lead:** Tech Lead · **Status:** In progress. The lecture speed picker, device default, course overrides, and system rate command are implemented. The system time-skip path accepts independent 15-second defaults. The in-app skip controls, interval settings, Mac keyboard access, and verification on physical system control surfaces remain. [Handoff 0013](docs/handoffs/0013-lecture-speed-review.md) covers speed. [Handoff 0014](docs/handoffs/0014-lecture-skip-controls.md) requests the skip control decisions.
 
 ### C5 A name and icon that fit the app
 

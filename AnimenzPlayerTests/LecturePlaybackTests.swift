@@ -1,4 +1,5 @@
 import Foundation
+import MediaPlayer
 import XCTest
 @testable import AnimenzPlayer
 
@@ -144,7 +145,7 @@ final class LecturePlaybackTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let course = try installCourse(in: fixture)
         let first = try XCTUnwrap(course.tracks.first)
-        let (player, _) = makePlayer(fixture, lectureSpeedDefaults: defaults)
+        let (player, _) = makePlayer(fixture, lectureDefaults: defaults)
 
         XCTAssertEqual(player.lectureDefaultSpeed, 1.0)
         player.setLectureDefaultSpeed(3.0)
@@ -155,7 +156,7 @@ final class LecturePlaybackTests: XCTestCase {
         player.flushPendingState()
 
         let reopenedDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        let (restored, restoredEngine) = makePlayer(fixture, lectureSpeedDefaults: reopenedDefaults)
+        let (restored, restoredEngine) = makePlayer(fixture, lectureDefaults: reopenedDefaults)
         await restored.playbackTask?.value
         XCTAssertEqual(restored.currentTrack, first)
         XCTAssertEqual(restored.lectureDefaultSpeed, 3.0)
@@ -166,10 +167,102 @@ final class LecturePlaybackTests: XCTestCase {
         restored.setCurrentLectureSpeedOverride(nil)
         XCTAssertEqual(restoredEngine.playbackRates.last, 3.0)
 
-        let (reopened, _) = makePlayer(fixture, lectureSpeedDefaults: defaults)
+        let (reopened, _) = makePlayer(fixture, lectureDefaults: defaults)
         await reopened.playbackTask?.value
         XCTAssertNil(reopened.currentLectureSpeedOverride)
         XCTAssertEqual(reopened.playbackRate, 3.0)
+    }
+
+    func testLectureSkipIntervalsUseIndependentDevicePreferencesAndDefaults() throws {
+        let suite = "lecture-skip-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let initial = LecturePlaybackPreferences(defaults: defaults)
+        XCTAssertEqual(initial.skipBackward, 15)
+        XCTAssertEqual(initial.skipForward, 15)
+
+        defaults.set(10.0, forKey: "lectureSkipBackwardSeconds")
+        defaults.set(30.0, forKey: "lectureSkipForwardSeconds")
+        let reopened = LecturePlaybackPreferences(defaults: UserDefaults(suiteName: suite))
+        XCTAssertEqual(reopened.skipBackward, 10)
+        XCTAssertEqual(reopened.skipForward, 30)
+
+        defaults.set(-1.0, forKey: "lectureSkipBackwardSeconds")
+        let invalid = LecturePlaybackPreferences(defaults: defaults)
+        XCTAssertEqual(invalid.skipBackward, 15)
+        XCTAssertEqual(invalid.skipForward, 30)
+    }
+
+    func testRemoteLectureSkipsClampWhilePaused() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let course = try installCourse(in: fixture)
+        let nowPlaying = NowPlayingController()
+        let (player, engine) = makePlayer(fixture, nowPlaying: nowPlaying)
+        let commands = MPRemoteCommandCenter.shared()
+        XCTAssertFalse(commands.skipBackwardCommand.isEnabled)
+        XCTAssertFalse(commands.skipForwardCommand.isEnabled)
+
+        player.playLecture(course.tracks[0], in: course)
+        await player.playbackTask?.value
+        XCTAssertTrue(commands.skipBackwardCommand.isEnabled)
+        XCTAssertTrue(commands.skipForwardCommand.isEnabled)
+        XCTAssertEqual(commands.skipBackwardCommand.preferredIntervals, [15])
+        XCTAssertEqual(commands.skipForwardCommand.preferredIntervals, [15])
+        player.togglePlayPause()
+        engine.resetPlayCallCount()
+
+        engine.simulateTimeTick(8)
+        let backward = expectation(description: "skip back to the start")
+        engine.onSeek = { backward.fulfill() }
+        nowPlaying.onCommand?(.skipLecture(.backward, seconds: 15))
+        await fulfillment(of: [backward], timeout: 2)
+
+        engine.simulateTimeTick(engine.duration - 10)
+        let forward = expectation(description: "skip forward to the end")
+        engine.onSeek = { forward.fulfill() }
+        nowPlaying.onCommand?(.skipLecture(.forward, seconds: 30))
+        await fulfillment(of: [forward], timeout: 2)
+
+        XCTAssertEqual(engine.seekTargets, [0, engine.duration])
+        XCTAssertEqual(player.currentTrack, course.tracks[0])
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(engine.playCallCount, 0)
+    }
+
+    func testRemoteLectureSkipCannotReachReplacementTrack() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let course = try installCourse(in: fixture)
+        try fixture.library.install(
+            id: UUID(),
+            manifest: .init(
+                version: 1, collection: .music, title: "Music", audio: "audio.m4a", artwork: nil, course: nil, bundledFilename: nil),
+            audioURL: fixture.media
+        )
+        let music = try XCTUnwrap(fixture.library.tracks.first)
+        let nowPlaying = NowPlayingController()
+        let (player, engine) = makePlayer(fixture, nowPlaying: nowPlaying)
+        player.playLecture(course.tracks[0], in: course)
+        await player.playbackTask?.value
+        engine.simulateTimeTick(20)
+
+        nowPlaying.onCommand?(.skipLecture(.forward, seconds: 30))
+        XCTAssertEqual(player.progress, 50)
+        player.play(music)
+        nowPlaying.onCommand?(.skipLecture(.forward, seconds: 30))
+        await player.playbackTask?.value
+
+        nowPlaying.onCommand?(.skipLecture(.forward, seconds: 30))
+        let commands = MPRemoteCommandCenter.shared()
+        XCTAssertFalse(commands.skipBackwardCommand.isEnabled)
+        XCTAssertFalse(commands.skipForwardCommand.isEnabled)
+        XCTAssertTrue(commands.nextTrackCommand.isEnabled)
+        XCTAssertTrue(commands.previousTrackCommand.isEnabled)
+        XCTAssertEqual(player.currentTrack, music)
+        XCTAssertEqual(player.progress, 0)
+        XCTAssertTrue(engine.seekTargets.isEmpty)
     }
 
     private struct Fixture {
@@ -216,11 +309,22 @@ final class LecturePlaybackTests: XCTestCase {
         return try XCTUnwrap(fixture.library.courses.first)
     }
 
-    private func makePlayer(_ fixture: Fixture, lectureSpeedDefaults: UserDefaults? = nil) -> (PlayerViewModel, MockPlaybackEngine) {
+    private func makePlayer(
+        _ fixture: Fixture,
+        lectureDefaults: UserDefaults? = nil,
+        nowPlaying: NowPlayingController? = nil
+    ) -> (PlayerViewModel, MockPlaybackEngine) {
         let engine = MockPlaybackEngine()
         let persistence = PersistenceStore(fileURL: fixture.state)
         return (
-            PlayerViewModel(library: fixture.library, engine: engine, persistence: persistence, lectureSpeedDefaults: lectureSpeedDefaults),
+            PlayerViewModel(
+                library: fixture.library,
+                engine: engine,
+                persistence: persistence,
+                nowPlaying: nowPlaying ?? NowPlayingController(),
+                sleepTimer: SleepTimer(),
+                lectureDefaults: lectureDefaults
+            ),
             engine
         )
     }

@@ -50,9 +50,9 @@ final class PlayerViewModel: ObservableObject {
 
     var favorites: Set<URL> { Set(favoriteTracks.map(\.url)) }
     var recentlyPlayed: [URL] { recentlyPlayedTracks.map(\.url) }
-    var lectureDefaultSpeed: Double { lectureSpeeds.defaultSpeed }
+    var lectureDefaultSpeed: Double { lecturePreferences.defaultSpeed }
     var currentLectureSpeedOverride: Double? {
-        currentTrack?.courseID.flatMap(lectureSpeeds.override(for:))
+        currentTrack?.courseID.flatMap(lecturePreferences.override(for:))
     }
 
     /// Exposed so views can observe the countdown / start / stop.
@@ -73,7 +73,7 @@ final class PlayerViewModel: ObservableObject {
     private let session: PlaybackSessionStore
     private let listeningState: LibraryListeningState
     private let nowPlaying: NowPlayingController
-    @Published private var lectureSpeeds: LectureSpeedPreferences
+    @Published private var lecturePreferences: LecturePlaybackPreferences
     private var queue = PlayQueue()
 
     private var cancellables: Set<AnyCancellable> = []
@@ -94,7 +94,7 @@ final class PlayerViewModel: ObservableObject {
         persistence: PersistenceStore,
         nowPlaying: NowPlayingController,
         sleepTimer: SleepTimer,
-        lectureSpeedDefaults: UserDefaults? = nil
+        lectureDefaults: UserDefaults? = nil
     ) {
         self.library = library
         self.engine = engine
@@ -102,7 +102,7 @@ final class PlayerViewModel: ObservableObject {
         self.listeningState = LibraryListeningState(persistence: persistence)
         self.nowPlaying = nowPlaying
         self.sleepTimer = sleepTimer
-        self.lectureSpeeds = LectureSpeedPreferences(defaults: lectureSpeedDefaults)
+        self.lecturePreferences = LecturePlaybackPreferences(defaults: lectureDefaults)
 
         bindEngine()
         bindLibrary()
@@ -132,7 +132,7 @@ final class PlayerViewModel: ObservableObject {
             persistence: PersistenceStore(),
             nowPlaying: NowPlayingController(),
             sleepTimer: SleepTimer(),
-            lectureSpeedDefaults: .standard
+            lectureDefaults: .standard
         )
     }
 
@@ -143,7 +143,7 @@ final class PlayerViewModel: ObservableObject {
         library: LibraryStore,
         engine: PlaybackEngine,
         persistence: PersistenceStore,
-        lectureSpeedDefaults: UserDefaults? = nil
+        lectureDefaults: UserDefaults? = nil
     ) {
         self.init(
             library: library,
@@ -151,7 +151,7 @@ final class PlayerViewModel: ObservableObject {
             persistence: persistence,
             nowPlaying: NowPlayingController(),
             sleepTimer: SleepTimer(),
-            lectureSpeedDefaults: lectureSpeedDefaults
+            lectureDefaults: lectureDefaults
         )
     }
 
@@ -214,17 +214,29 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func seek(to time: Double, source: String = "interface") {
+        let revision = playbackRequest
         logContext("intent.seek", ["source": source, "target": String(time)])
         lectureAtEnd = nil
         progressModel.progress = time
-        Task { await engine.seek(to: time) }
+        Task { [weak self] in
+            guard let self, self.playbackRequest == revision else { return }
+            await self.engine.seek(to: time)
+        }
+    }
+
+    private func skipLecture(_ direction: LectureSkipDirection, seconds: Double) {
+        guard isPlayingLecture, playbackTask == nil, duration.isFinite, duration > 0, progress.isFinite else { return }
+        let offset = direction == .backward ? -seconds : seconds
+        let target = min(max(progress + offset, 0), duration)
+        guard target != progress else { return }
+        seek(to: target, source: "remote")
     }
 
     // MARK: - Preferences and timer intents
 
     func setLectureDefaultSpeed(_ speed: Double) {
         guard let speed = LecturePlaybackSpeed.validated(speed), speed != lectureDefaultSpeed else { return }
-        lectureSpeeds.setDefault(speed)
+        lecturePreferences.setDefault(speed)
         updatePlaybackRate()
     }
 
@@ -232,7 +244,7 @@ final class PlayerViewModel: ObservableObject {
         guard let courseID = currentTrack?.courseID else { return }
         let validatedSpeed = speed.flatMap(LecturePlaybackSpeed.validated)
         guard speed == nil || validatedSpeed != nil, validatedSpeed != currentLectureSpeedOverride else { return }
-        lectureSpeeds.setOverride(validatedSpeed, for: courseID)
+        lecturePreferences.setOverride(validatedSpeed, for: courseID)
         updatePlaybackRate()
     }
 
@@ -392,6 +404,7 @@ final class PlayerViewModel: ObservableObject {
             case .next: self.next(source: "remote")
             case .previous: self.previous(source: "remote")
             case .seek(let t): self.seek(to: t, source: "remote")
+            case .skipLecture(let direction, let seconds): self.skipLecture(direction, seconds: seconds)
             case .changePlaybackRate(let rate): self.setCurrentLectureSpeedOverride(rate)
             }
         }
@@ -567,7 +580,11 @@ final class PlayerViewModel: ObservableObject {
     private func commitTrack(_ track: Track) {
         currentTrack = track
         updatePlaybackRate()
-        nowPlaying.setLecturePlaybackRateCommandEnabled(track.courseID != nil)
+        nowPlaying.updateLectureCommands(
+            enabled: isPlayingLecture,
+            skipBackward: lecturePreferences.skipBackward,
+            skipForward: lecturePreferences.skipForward
+        )
     }
 
     private func startPlayback(_ track: Track) {

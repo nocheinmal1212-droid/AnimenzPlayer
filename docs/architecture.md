@@ -11,6 +11,7 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `PlaybackProgressModel` | Separately observed playback progress, so frequent engine ticks do not invalidate every coordinator observer |
 | `LibraryStore` | Bundled migration at startup and publication of Music and ordered Lecture courses in one snapshot after catalog changes |
 | `RuntimeLibrary` | Validation, installation, removal, and discovery of item packages in app-owned storage |
+| `YouTubeSource` / `YouTubeInspector` | Mac-only link validation and isolated source metadata inspection through an optional bundled downloader |
 | `BundledMusicMigration` | One-time copy of bundled Music and artwork into runtime item packages |
 | `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |

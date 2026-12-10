@@ -235,9 +235,9 @@ Carry the saved resume position into per-item progress and preserve the previous
   - Cancelling or failing leaves no half-finished items in the library.
   - Updating the downloader is a documented, short routine, and the app tells the Maintainer when the downloader is the likely cause of a failure.
   - Tests cover the flow without touching the network.
-- **Open questions:** How the tool is supplied and how this fits the Mac app's sandboxing. The Tech Lead decides and records the decision in *Project facts*.
+- **Open questions:** The Design Owner owns mixed video/playlist links, Music grouping, duplicate identity, and the Mac import flow. The Tech Lead still needs to verify and pin the signed production toolchain.
 - **Depends on:** C1
-- **Lead:** Tech Lead (the Design Owner supplies the flow's UX by handoff) · **Status:** Ready
+- **Lead:** Tech Lead (the Design Owner supplies the flow's UX by handoff) · **Status:** In progress. Mac-only link validation, source inspection, and cleanup passed offline fixture tests. A signed helper inherited sandbox restrictions and outbound access in a local probe. Import behavior and toolchain decisions are tracked in [handoff 0015](docs/handoffs/0015-mac-download-flow.md).
 
 ### C4 Listening controls fit long audio
 
@@ -385,3 +385,4 @@ Append-only. Newest entry last. Format: `YYYY-MM-DD · Role · Change · Why / e
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's approval of the Foundation checkpoint. · F1–F7 were complete and F8 was deferred. The approval clears the Foundation merge gate. C1 is the next library goal, with existing-data migration subject to the Irreversible change checkpoint.
 - 2026-12-08 · Tech Lead · Recorded the Maintainer's Irreversible change approval for C1 implementation and verification with synthetic fixtures. · The [C1 migration checkpoint](#c1-migration-checkpoint) describes source and saved-state preservation. An upgrade on the Maintainer's devices remains a separate step.
 - 2026-12-09 · Tech Lead · Completed C1 verification with synthetic fixtures. · Foreground Mac checks passed for collection switching, lecture playback, scrubbing, and Music search scope and shortcuts. The Mac and iPhone review captures are in [handoff 0008](docs/handoffs/0008-runtime-library-review.md).
+- 2026-12-09 · Tech Lead · Started C3 with Mac-only source inspection and an offline signed-helper check. · Fixture tests preserve playlist order and staged work is removed on cancellation. The signed local probe verified inherited outbound access and same-group helper cancellation. See [handoff 0015](docs/handoffs/0015-mac-download-flow.md).

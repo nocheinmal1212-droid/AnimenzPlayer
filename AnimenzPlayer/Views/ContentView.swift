@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var collection: LibraryCollection = .music
     @State private var musicSearchText = ""
     @State private var lectureSearchText = ""
+    @State private var showsTransferPairing = false
     #if os(iOS)
     @AppStorage("releaseExpiryReminderDismissedAt") private var reminderDismissedAt: Double?
     @State private var expiryDeadline: String?
@@ -97,6 +98,7 @@ struct ContentView: View {
                     topNotice
                     CollectionPicker(selection: $collection)
                     contentBody
+                    bottomAccessories
                 }
                 #else
                 contentBody
@@ -126,15 +128,29 @@ struct ContentView: View {
                         filterPicker
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Device Pairing", systemImage: "link") {
+                        showsTransferPairing = true
+                    }
+                    .labelStyle(.iconOnly)
+                    #if os(macOS)
+                    .help("Device Pairing")
+                    #endif
+                }
             }
+        }
+        .sheet(isPresented: $showsTransferPairing) {
+            TransferPairingView()
         }
         .background {
             AmbientBackground(scope: player.isPlayingLecture ? .all : player.currentScope, library: player.tracks)
                 .ignoresSafeArea()
         }
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomAccessories
         }
+        #endif
         .animation(
             .spring(duration: 0.4, bounce: 0.12),
             value: player.currentScope
@@ -195,7 +211,7 @@ struct ContentView: View {
         }
     }
 
-    /// Bottom safe-area inset: scope chip + player bar, stacked.
+    /// The scope chip and player bar share a footer beneath the library.
     @ViewBuilder
     private var bottomAccessories: some View {
         VStack(spacing: 8) {
@@ -349,6 +365,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(TransferPairing())
         .environmentObject(
             PlayerViewModel(
                 library: LibraryStore(autoload: false),

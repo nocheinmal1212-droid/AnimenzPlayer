@@ -71,6 +71,14 @@ The background follows the **active playback scope**, independently of the curre
 
 Lectures shows courses in the library and keeps each course's item order. Search matches course and lecture titles. Selecting a lecture starts within its course and resumes its saved position. Reaching the end marks it finished and resets its resume position for replay. Music's shuffle, repeat, favorites, and recent history stay with Music.
 
+## Device pairing
+
+1. With both devices on the same local network, open **Device Pairing** from the Mac toolbar and choose **Show Pairing Code**. Allow Local Network access if prompted.
+2. Open **Device Pairing** on the iPhone, allow Local Network access, select the Mac, and paste the full code from the Mac. Choose **Pair with Mac** within ten minutes.
+3. Use **Check Connection** on the iPhone to verify the saved pairing. On the Mac, **Revoke iPhone** withdraws access. **Forget Mac** clears the iPhone’s saved pairing.
+
+Open the paired iPhone app while the Mac is sharing. The iPhone looks for the Mac and copies missing Music and Lecture items in the foreground. Each complete item becomes playable as it arrives and stays available offline. If a transfer is interrupted, return to the iPhone app when the Mac is available, or choose **Retry Transfer** in **Device Pairing**. See [Device pairing troubleshooting](docs/troubleshooting.md#device-pairing) if the Mac is missing.
+
 ## Keyboard shortcuts on macOS
 
 These commands appear in the **Playback** menu.

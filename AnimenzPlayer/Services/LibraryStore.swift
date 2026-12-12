@@ -25,7 +25,7 @@ final class LibraryStore: ObservableObject {
     var courses: [Course] { snapshot.courses }
 
     private let fileManager: FileManager
-    private let runtimeLibrary: RuntimeLibrary?
+    let runtimeLibrary: RuntimeLibrary?
     private let bundledTracksOverride: (() -> [Track])?
     private lazy var bundledTracks = bundledTracksOverride?() ?? discoverBundledTracks()
     private var bundledMigrationPending = false

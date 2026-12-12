@@ -10,8 +10,14 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `PlayerViewModel` | User and system intents, queue/scope coordination, async load cancellation, and published UI state |
 | `PlaybackProgressModel` | Separately observed playback progress, so frequent engine ticks do not invalidate every coordinator observer |
 | `LibraryStore` | Bundled migration at startup and publication of Music and ordered Lecture courses in one snapshot after catalog changes |
-| `RuntimeLibrary` | Validation, installation, removal, and discovery of item packages in app-owned storage |
+| `RuntimeLibrary` | Validation, installation, removal, discovery, and transfer of item packages in app-owned storage |
 | `BundledMusicMigration` | One-time copy of bundled Music and artwork into runtime item packages |
+| `TransferPairing` | Sharing, discovery, foreground pull, and Device Pairing intents and lifetimes |
+| `TransferDiscovery` / `TransferListener` / `TransferConnection` | Bonjour discovery and advertising, pinned TLS, and bounded requests and file streams |
+| `TransferIdentity` / `TransferKeychain` | Mac TLS identity generation and device-local storage of the identity and pairing credentials |
+| `TransferPairingProtocol` | Versioned pairing requests, time-limited invitations, credential issuance, and authentication |
+| `TransferMediaProtocol` / `TransferMediaServer` / `TransferMediaClient` | Authenticated catalog pages, transfer descriptors, and media requests |
+| `TransferMediaPull` | Foreground pull ordering, cancellation, staging, duplicate checks, and installation |
 | `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |
 | `PlaybackScope` / `PlayQueue` | Scope value/snapshot and ordered traversal, shuffle, previous/next, repeat-aware completion |
@@ -44,6 +50,22 @@ Audio and artwork paths in the manifest are filenames within the item directory.
 
 An app workflow passes prepared media to `LibraryStore.install` with its manifest and UUID. The catalog validates a staged copy, then publishes it in one move. An existing item with the same UUID stays intact. Removal hides the package in one move before deleting its files. Both operations refresh the visible snapshot on success. Startup removes staging directories left by exited processes. Bundled copies can be removed once migration completes.
 
+The transfer descriptor carries a runtime item's UUID, its existing manifest, and the byte count and SHA-256 digest of each media file. This preserves lecture course identity and position across copies. Only items added at runtime are eligible for export. The receiver checks the staged bytes before publishing the package. An identical retry succeeds using the installed copy. A conflict keeps the installed package intact.
+
+## Device pairing
+
+The iPhone browses for the Mac's Bonjour service in Device Pairing and automatically on foreground entry when paired. The Mac starts sharing when asked and resumes on app launch if a phone is paired. Both bundles declare the service and the local network usage description. The Mac app sandbox grants incoming network connections.
+
+At setup, the Mac generates a P-256 TLS identity for this app. The invitation contains the full SHA-256 pin of the Mac certificate and a random secret valid for ten minutes. The iPhone receives the invitation out of band and checks the exact certificate in the TLS 1.3 handshake before sending the secret. The Mac issues a separate random credential to one phone. The signed Mac build uses its login Keychain for the identity and credential. The iPhone stores its pairing in its app's device-only Keychain. The same in-session attempt can retry an interrupted reply during the invitation's lifetime. The Mac can revoke the credential independently.
+
+Each pairing connection carries a length-prefixed request and response with limits on frame size, connection lifetime, and concurrent connections. Connection checks verify the Mac pin and the iPhone credential again. [Apple local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) · [TLS identities in Network.framework](https://developer.apple.com/documentation/network/creating-an-identity-for-local-network-tls)
+
+## Foreground media transfer
+
+After discovering the paired Mac, the iPhone requests its catalog in ordered pages of up to 64 runtime item IDs. Every request uses a certificate-pinned connection and the paired phone credential. The phone skips complete local items and pulls missing items sequentially. It receives each audio or artwork file in bounded chunks, checking the announced length before opening a new staging file.
+
+The catalog installer checks the staged bytes and publishes each complete item before the library refreshes. The UUID identifies an immutable package for the pull. The receiver retains any complete local package with that ID. If an item is unavailable on the Mac, later items can still arrive and the pull reports that some work remains. Backgrounding the app or losing the Mac cancels the active pull. The app removes its staging files and resumes with the remaining items on the next pull.
+
 ## Search and scope
 
 `ContentView` applies the Music All/Favorites/Recent filter, then calls `SearchEngine.rank`. A track selection sends both the selected track and a scope to the coordinator. A nonempty Music search takes precedence over the list filter and captures the displayed results. `LectureLibraryView` filters course and lecture titles within the stored order. Selecting a lecture keeps the full course in the queue.
@@ -62,7 +84,7 @@ The coordinator and mutable playback collaborators use main-actor isolation. Loa
 
 `PersistenceStore` saves `player-state.v2.json` under Application Support and the bundle identifier. State includes positions, lecture listening status, the last item, Music shuffle, repeat, favorites, recent history, and the Music scope query. Missing items stay in saved state. Writes are debounced by 500 ms. `PlaybackSessionStore` throttles progress persistence to roughly five-second buckets, records the outgoing position on switches, and publishes lecture status when it changes. A natural lecture finish sets its replay position to zero while keeping its finished status. Inactive or background transitions flush pending state. Restoration starts paused.
 
-If version 2 has yet to be written, the store reads `player-state.versioned.json` (version 1) or the original `player-state.json`, in that order. The saved resume point seeds the last track's per-item position. Both prior files stay in place. The versioned file wraps the state in a `version` and `state` envelope. Earlier v2 files can omit lecture status. Future formats should decode each known version into the current state, with fixtures for each version and tests for failed writes. If a file is unreadable, malformed, or from an unsupported version, the store logs a local diagnostic and keeps changes in memory for that session. Atomic writes preserve existing disk contents if a write fails.
+If version 2 has yet to be written, the store reads `player-state.versioned.json` (version 1) or the original `player-state.json`. When both exist, it uses the legacy file if an older app wrote it more recently. The saved resume point seeds the last track's per-item position. Both prior files stay in place. The versioned file wraps the state in a `version` and `state` envelope. Earlier v2 files can omit lecture status. Future formats should decode each known version into the current state, with fixtures for each version and tests for failed writes. If a file is unreadable, malformed, or from an unsupported version, the store logs a local diagnostic and keeps changes in memory for that session. Atomic writes preserve existing disk contents if a write fails.
 
 ## Recovery and diagnostics
 
@@ -76,8 +98,8 @@ Diagnostics observe playback and system state without driving recovery. Disk wri
 
 Artwork loads sidecars first, then embedded metadata. ImageIO downsamples during decoding. Cache keys include track URL and rendering size; thumbnail and player images have 160 px and 600 px limits, respectively, with a 64 MiB cost limit.
 
-`ContentView` keeps `NavigationStack` as its navigation root. Search and toolbar modifiers attach to a stable wrapper inside the stack, so list/empty-state swaps do not tear down the search host. The ambient artwork paints through `.background`; the scope chip and player bar use a bottom safe-area inset. Preserve this relationship when editing layout: a sibling background with `ignoresSafeArea` can change safe-area propagation and hit-testing.
+`ContentView` keeps `NavigationStack` as its navigation root. Search and toolbar modifiers attach to a stable wrapper inside the stack, so list and empty-state swaps keep the search host. The ambient artwork paints through `.background`. The scope chip and player bar sit below the library in the iPhone content stack, which reserves space for the final list row. The Mac uses a bottom safe-area inset for these controls.
 
-On iPhone, notices take space above the library in the navigation content. Playback errors take priority over the install expiry reminder. The reminder pauses while search is active so the keyboard, results, and player controls remain usable together.
+On iPhone, the player background covers the bottom container safe area. The controls stay in the inset above the home indicator. Notices take space above the library in the navigation content. Playback errors take priority over the install expiry reminder. The reminder pauses while search is active so the keyboard, results, and player controls remain usable together.
 
 macOS menu command buttons remain in the command tree, using disabled states where appropriate. Their shortcuts avoid common text-navigation bindings. The [manual checks](../CONTRIBUTING.md#manual-checks) cover behavior that logic tests do not render.

@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// Stores complete item packages in an app-owned directory supplied by the caller.
-struct RuntimeLibrary {
+nonisolated struct RuntimeLibrary: Sendable {
     enum MutationError: Error, Equatable {
         case invalidRoot
         case invalidPackage
@@ -28,13 +28,13 @@ struct RuntimeLibrary {
         let courses: [Course]
     }
 
-    struct CourseMembership: Codable {
+    struct CourseMembership: Codable, Equatable {
         let id: UUID
         let title: String
         let position: Int
     }
 
-    struct Manifest: Codable {
+    struct Manifest: Codable, Equatable {
         enum Collection: String, Codable {
             case music
             case lectures
@@ -65,11 +65,17 @@ struct RuntimeLibrary {
                 return course.position > 0 && !course.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         }
+
+        var isInstallable: Bool {
+            isValid && bundledFilename == nil
+                && RuntimeLibrary.isMediaFilename(audio, extensions: RuntimeLibrary.audioExtensions)
+                && artwork.map { RuntimeLibrary.isMediaFilename($0, extensions: RuntimeLibrary.artworkExtensions) } != false
+        }
     }
 
     private struct Package {
         let item: Item
-        let course: CourseMembership?
+        let manifest: Manifest
     }
 
     private struct CourseEntry {
@@ -97,10 +103,14 @@ struct RuntimeLibrary {
     /// Copy prepared media into a validated package and publish it atomically.
     /// The caller retains ownership of the source files. A duplicate ID fails
     /// without replacing the item. Use `item(id:)` to check an existing ID.
-    func install(id: UUID, manifest: Manifest, audioURL: URL, artworkURL: URL?) throws {
-        guard manifest.isValid, manifest.bundledFilename == nil,
-            Self.isMediaFilename(manifest.audio, extensions: Self.audioExtensions), audioURL.isFileURL,
-            manifest.artwork.map({ Self.isMediaFilename($0, extensions: Self.artworkExtensions) }) != false,
+    func install(
+        id: UUID,
+        manifest: Manifest,
+        audioURL: URL,
+        artworkURL: URL?,
+        validateMedia: (Item) throws -> Void = { _ in }
+    ) throws {
+        guard manifest.isInstallable, audioURL.isFileURL,
             (manifest.artwork == nil) == (artworkURL == nil), artworkURL?.isFileURL != false
         else { throw MutationError.invalidPackage }
 
@@ -108,6 +118,9 @@ struct RuntimeLibrary {
         let destination = packageURL(for: id)
         try withStaging { stage in
             guard try fileType(at: destination) == nil else { throw MutationError.itemAlreadyExists }
+            guard try fileType(at: audioURL) == .typeRegular,
+                try artworkURL.map({ try fileType(at: $0) == .typeRegular }) != false
+            else { throw MutationError.invalidPackage }
             let package = stage.packageURL(for: id)
             try files.createDirectory(at: package, withIntermediateDirectories: false)
             try files.copyItem(at: audioURL, to: package.appendingPathComponent(manifest.audio, isDirectory: false))
@@ -119,7 +132,82 @@ struct RuntimeLibrary {
             guard let item = stage.item(id: id), manifest.artwork == nil || item.artworkURL != nil else {
                 throw MutationError.invalidPackage
             }
-            try files.moveItem(at: package, to: destination)
+            try validateMedia(item)
+            do {
+                try files.moveItem(at: package, to: destination)
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                throw MutationError.itemAlreadyExists
+            }
+        }
+    }
+
+    func exportForTransfer(id: UUID) throws -> TransferSource {
+        guard let package = transferPackage(at: packageURL(for: id)) else { throw TransferError.unavailableItem }
+
+        let audio = try FileFingerprint(contentsOf: package.item.audioURL)
+        let artwork = try package.item.artworkURL.map(FileFingerprint.init(contentsOf:))
+        guard audio.isValid, artwork?.isValid != false else { throw TransferError.damagedMedia }
+
+        return TransferSource(
+            descriptor: TransferDescriptor(
+                version: TransferDescriptor.currentVersion, id: id, manifest: package.manifest, audio: audio, artwork: artwork),
+            audioURL: package.item.audioURL,
+            artworkURL: package.item.artworkURL
+        )
+    }
+
+    func containsCompleteTransferItem(id: UUID) -> Bool {
+        completeTransferItem(at: packageURL(for: id)) != nil
+    }
+
+    #if os(macOS)
+    func transferItemIDs(after cursor: UUID?, limit: Int) throws -> [UUID] {
+        let after = cursor.map(Self.packageName(for:)) ?? ""
+        let candidates = try visiblePackageURLs().sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return Array(
+            candidates.lazy.filter { $0.lastPathComponent > after }
+                .compactMap { self.completeTransferItem(at: $0)?.id }.prefix(limit))
+    }
+
+    func openTransferMedia(id: UUID, artwork: Bool) throws -> (file: FileHandle, byteCount: UInt64) {
+        guard let package = transferPackage(at: packageURL(for: id)),
+            let url = artwork ? package.item.artworkURL : package.item.audioURL
+        else { throw TransferError.unavailableItem }
+
+        // Open relative to the validated directories and inspect the opened file itself.
+        // This keeps concurrent replacement from redirecting the read through a symlink.
+        let directoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let rootDescriptor = open(root.path, directoryFlags)
+        guard rootDescriptor >= 0 else { throw TransferError.unavailableItem }
+        defer { close(rootDescriptor) }
+        let packageDescriptor = openat(rootDescriptor, Self.packageName(for: id), directoryFlags)
+        guard packageDescriptor >= 0 else { throw TransferError.unavailableItem }
+        defer { close(packageDescriptor) }
+        let descriptor = openat(packageDescriptor, url.lastPathComponent, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { throw TransferError.unavailableItem }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else {
+            close(descriptor)
+            throw TransferError.unavailableItem
+        }
+        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), UInt64(info.st_size))
+    }
+    #endif
+
+    func receiveTransfer(_ descriptor: TransferDescriptor, audioURL: URL, artworkURL: URL? = nil) throws -> TransferReceipt {
+        guard descriptor.isValid else { throw TransferError.invalidDescriptor }
+
+        do {
+            try install(id: descriptor.id, manifest: descriptor.manifest, audioURL: audioURL, artworkURL: artworkURL) { item in
+                guard try Self.mediaMatches(item, descriptor: descriptor) else { throw TransferError.damagedMedia }
+                try Task.checkCancellation()
+            }
+            return .installed
+        } catch MutationError.itemAlreadyExists {
+            guard let package = readPackage(at: packageURL(for: descriptor.id)), package.manifest == descriptor.manifest,
+                try Self.mediaMatches(package.item, descriptor: descriptor)
+            else { throw MutationError.itemAlreadyExists }
+            return .alreadyPresent
         }
     }
 
@@ -154,22 +242,11 @@ struct RuntimeLibrary {
     /// A missing root represents an empty library. Malformed or incomplete item packages
     /// are skipped individually so usable items remain available.
     func scan() throws -> Snapshot {
-        let packageURLs: [URL]
-        do {
-            packageURLs = try FileManager.default.contentsOfDirectory(
-                at: root,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]
-            )
-        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
-            return Snapshot(music: [], courses: [])
-        }
-
         var music: [Item] = []
         var entriesByCourse: [UUID: [CourseEntry]] = [:]
-        for packageURL in packageURLs {
+        for packageURL in try visiblePackageURLs() {
             guard let package = readPackage(at: packageURL) else { continue }
-            if let membership = package.course {
+            if let membership = package.manifest.course {
                 entriesByCourse[membership.id, default: []].append(CourseEntry(item: package.item, membership: membership))
             } else {
                 music.append(package.item)
@@ -194,7 +271,8 @@ struct RuntimeLibrary {
         root.appendingPathComponent(Self.packageName(for: id), isDirectory: true)
     }
 
-    private func withStaging(_ operation: (RuntimeLibrary) throws -> Void) throws {
+    /// The caller removes this directory after finishing. Startup also removes abandoned writer stages.
+    func createStagingDirectory() throws -> URL {
         let files = FileManager.default
         if try !rootExists() {
             try files.createDirectory(at: root, withIntermediateDirectories: true)
@@ -202,8 +280,39 @@ struct RuntimeLibrary {
         let owner = ProcessInfo.processInfo.processIdentifier
         let directory = root.appendingPathComponent("\(Self.stagingPrefix)\(owner)-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: false)
-        defer { try? files.removeItem(at: directory) }
+        return directory
+    }
+
+    private func withStaging(_ operation: (RuntimeLibrary) throws -> Void) throws {
+        let directory = try createStagingDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
         try operation(RuntimeLibrary(root: directory))
+    }
+
+    private func visiblePackageURLs() throws -> [URL] {
+        do {
+            return try FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    private func transferPackage(at url: URL) -> Package? {
+        guard let package = readPackage(at: url), package.manifest.isInstallable,
+            (package.manifest.artwork == nil) == (package.item.artworkURL == nil)
+        else { return nil }
+        return package
+    }
+
+    private func completeTransferItem(at url: URL) -> Item? {
+        guard let item = transferPackage(at: url)?.item,
+            Self.hasMediaBytes(item.audioURL), item.artworkURL.map(Self.hasMediaBytes) != false
+        else { return nil }
+        return item
     }
 
     private func rootExists() throws -> Bool {
@@ -243,7 +352,7 @@ struct RuntimeLibrary {
             artworkURL: artworkURL,
             bundledFilename: manifest.bundledFilename
         )
-        return Package(item: item, course: manifest.course)
+        return Package(item: item, manifest: manifest)
     }
 
     private func regularFile(named name: String, in directory: URL, extensions: Set<String>) -> URL? {
@@ -261,5 +370,23 @@ struct RuntimeLibrary {
 
     private static func isMediaFilename(_ name: String, extensions: Set<String>) -> Bool {
         isBasename(name) && extensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    private static func hasMediaBytes(_ url: URL) -> Bool {
+        ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
+    }
+
+    private static func mediaMatches(_ item: Item, descriptor: TransferDescriptor) throws -> Bool {
+        guard try matchesFingerprint(at: item.audioURL, descriptor.audio) else { return false }
+        if let artwork = item.artworkURL, let expected = descriptor.artwork {
+            return try matchesFingerprint(at: artwork, expected)
+        }
+        return item.artworkURL == nil && descriptor.artwork == nil
+    }
+
+    private static func matchesFingerprint(at url: URL, _ expected: FileFingerprint) throws -> Bool {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        guard let size, UInt64(exactly: size) == expected.byteCount else { return false }
+        return try FileFingerprint(contentsOf: url) == expected
     }
 }

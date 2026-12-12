@@ -71,6 +71,8 @@ The background follows the **active playback scope**, independently of the curre
 
 Lectures shows courses in the library and keeps each course's item order. Search matches course and lecture titles. Selecting a lecture starts within its course and resumes its saved position. Reaching the end marks it finished and resets its resume position for replay. Music's shuffle, repeat, favorites, and recent history stay with Music.
 
+Open the speed control in the lecture player to choose any rate from 0.5× to 3× in 0.1× steps. **Default Speed** starts at 1× and applies to all courses that use the default. **This Course** sets a course override or returns the course to **Use Default**. Both preferences are saved on the device. The player preserves the speaker's pitch when changing speed.
+
 Local builds for iPhone and Mac can include prepared lecture packages in `AnimenzPlayer/lectures/`. Xcode preserves that directory in the app bundle. The player reads these lectures directly from the bundle alongside courses stored in Application Support. Keep the local folder for future builds and preserve the package UUIDs so listening positions resolve after updates. See [Library package format](docs/architecture.md#runtime-library-discovery).
 
 ## Device pairing
@@ -90,6 +92,8 @@ These commands appear in the **Playback** menu.
 | Play / Pause | Space |
 | Next track | ⌥⌘ → |
 | Previous track | ⌥⌘ ← |
+| Increase current course speed by 0.1× | ⌥⌘ ↑ |
+| Decrease current course speed by 0.1× | ⌥⌘ ↓ |
 | Toggle shuffle | ⇧⌘ S |
 | Cycle repeat mode | ⇧⌘ R |
 | Toggle favorite | ⇧⌘ L |

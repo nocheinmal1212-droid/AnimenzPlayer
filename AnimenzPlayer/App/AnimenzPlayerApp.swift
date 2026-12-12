@@ -44,7 +44,12 @@ struct AnimenzPlayerApp: App {
                 AnimenzPlayerApp.isTestHost
                 ? LibraryStore(autoload: false)
                 : LibraryStore(libraryRoot: libraryRoot, bundledLecturesRoot: bundledLecturesRoot)
-            player = PlayerViewModel(library: library, engine: AVPlayerEngine(), persistence: PersistenceStore(fileURL: stateURL))
+            player = PlayerViewModel(
+                library: library,
+                engine: AVPlayerEngine(),
+                persistence: PersistenceStore(fileURL: stateURL),
+                lectureDefaults: AnimenzPlayerApp.isTestHost ? nil : .standard
+            )
             transferPairing = TransferPairing(library: library)
         }
     }
@@ -120,6 +125,8 @@ private struct ReleaseAboutCommands: Commands {
 /// | Play / Pause        | Space      |
 /// | Next track          | ⌥⌘ →       |
 /// | Previous track      | ⌥⌘ ←       |
+/// | Faster lecture      | ⌥⌘ ↑       |
+/// | Slower lecture      | ⌥⌘ ↓       |
 /// | Shuffle             | ⇧⌘ S       |
 /// | Cycle repeat mode   | ⇧⌘ R       |
 /// | Toggle favorite     | ⇧⌘ L       |
@@ -149,11 +156,31 @@ struct PlaybackCommands: Commands {
             }
             .keyboardShortcut(.space, modifiers: [])
 
-            Button("Next Track") { player.next(source: "menu_or_keyboard") }
+            Button(player.isPlayingLecture ? "Next Lecture" : "Next Track") { player.next(source: "menu_or_keyboard") }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
 
-            Button("Previous Track") { player.previous(source: "menu_or_keyboard") }
+            Button(player.isPlayingLecture ? "Previous Lecture" : "Previous Track") { player.previous(source: "menu_or_keyboard") }
                 .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
+
+            Button("Skip Back \(player.lectureSkipInterval(.backward)) Seconds") { skipLecture(.backward) }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!player.canSkipLecture)
+
+            Button("Skip Forward \(player.lectureSkipInterval(.forward)) Seconds") { skipLecture(.forward) }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!player.canSkipLecture)
+
+            Menu("Skip Intervals") {
+                LectureSkipOptions(player: player)
+            }
+
+            Button("Increase Lecture Speed") { player.stepLectureSpeed(by: 1) }
+                .keyboardShortcut(.upArrow, modifiers: [.option, .command])
+                .disabled(!player.isPlayingLecture || player.playbackRate == LecturePlaybackSpeed.options.last)
+
+            Button("Decrease Lecture Speed") { player.stepLectureSpeed(by: -1) }
+                .keyboardShortcut(.downArrow, modifiers: [.option, .command])
+                .disabled(!player.isPlayingLecture || player.playbackRate == LecturePlaybackSpeed.options.first)
 
             Divider()
 
@@ -180,6 +207,11 @@ struct PlaybackCommands: Commands {
             Button("Export Debug Log…") { player.exportDebugLog() }
                 .disabled(diagnostics.isExporting)
         }
+    }
+
+    private func skipLecture(_ direction: LectureSkipDirection) {
+        if NSApp.currentEvent?.type == .keyDown, NSApp.keyWindow?.firstResponder is NSTextView { return }
+        player.skipLecture(direction, source: "menu_or_keyboard")
     }
 }
 

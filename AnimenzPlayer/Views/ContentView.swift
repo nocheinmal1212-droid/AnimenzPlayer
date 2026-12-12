@@ -223,7 +223,7 @@ struct ContentView: View {
             }
 
             if player.currentTrack != nil {
-                PlayerBarView()
+                PlayerBarView(sleepTimer: player.sleepTimer)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

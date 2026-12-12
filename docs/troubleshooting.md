@@ -59,6 +59,10 @@ If Music is missing during the first migration, inspect `Contents/Resources` ins
 
 If a bundled course is missing, check for `Contents/Resources/lectures` in the Mac app or `lectures` at the root of the iOS app bundle. Each lecture needs an item manifest and its audio file inside a lowercase UUID directory. Rebuild with the local `AnimenzPlayer/lectures/` folder present. See [Library package format](architecture.md#runtime-library-discovery).
 
+## An unexpected lecture speed
+
+Open the speed control and check **This Course**. A course override takes precedence over **Default Speed**. Choose **Use Default** to follow the global setting. Check the speed separately on each device because the preferences are stored locally.
+
 ## Missing asset catalog
 
 `AnimenzPlayer/Assets.xcassets/` is also excluded from Git. If Xcode reports missing AppIcon or AccentColor assets, create a local catalog in that location with the corresponding sets. Keep personal assets out of the cleanup change.

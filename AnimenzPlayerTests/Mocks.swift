@@ -13,6 +13,7 @@ final class MockPlaybackEngine: PlaybackEngine {
     private(set) var loadedURLs: [URL] = []
     private(set) var playCallCount: Int = 0
     private(set) var pauseCallCount: Int = 0
+    private(set) var playbackRates: [Double] = []
     private(set) var seekTargets: [Double] = []
     private(set) var stopCallCount: Int = 0
 
@@ -53,6 +54,10 @@ final class MockPlaybackEngine: PlaybackEngine {
         pauseCallCount += 1
         isPlaying = false
         onPlayingChange?(false)
+    }
+
+    func setPlaybackRate(_ rate: Double) {
+        playbackRates.append(rate)
     }
 
     func seek(to time: Double) async {

@@ -21,11 +21,12 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `Track` / `ShowCatalog` | Playback item metadata, course identity, and Music show membership, names, aliases, and acronyms |
 | `SearchEngine` | Pure ranking over a supplied track list |
 | `PlaybackScope` / `PlayQueue` | Scope value/snapshot and ordered traversal, shuffle, previous/next, repeat-aware completion |
-| `PlaybackEngine` / `AVPlayerEngine` | Playback interface and AVPlayer implementation, load/seek generations, time and state observation |
+| `PlaybackEngine` / `AVPlayerEngine` | Playback interface and AVPlayer implementation, load/seek generations, pitch-preserving rate changes, time and state observation |
 | `PlaybackRecovery` / `PlaybackActivity` | Bounded retry policy, playback intent, sleep suspension, and paired macOS idle-sleep activity |
 | `PersistenceStore` | Versioned playback state, per-item positions, lecture status, migration from previous formats, and debounced writes |
 | `SavedTrackReference` | Persistent identity for bundled and runtime tracks across library locations |
 | `PlaybackSessionStore` | Session restoration, playback preferences, per-item positions, and lecture progress transitions |
+| `LecturePlaybackSpeed` / `LecturePlaybackPreferences` | Accepted speed steps, device-local speed defaults and course overrides, and independent skip intervals |
 | `LibraryListeningState` | Music favorites, recent-play ordering, and lookup in the current library |
 | `NowPlayingController` | Throttled system playback state, metadata and artwork refresh, remote commands, and iOS interruption callbacks |
 | `SleepTimer` / `Haptics` | Timer expiration and iOS feedback |
@@ -36,7 +37,9 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 | `ReleaseInformation` / `ReleaseSettings` | Bundle version, commit, embedded profile expiry, and publication to the iPhone Settings app |
 | `ReleaseExpiryReminder` | Timing, local-day dismissal, and deadline formatting for the iPhone reminder |
 
-Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `PlaybackProgressModel` directly; other surfaces also observe their own collaborators where needed. Engine progress arrives at approximately 4 Hz. The Now Playing controller throttles time and transport state to 1 Hz and refreshes artwork when the track changes.
+Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `PlaybackProgressModel` directly; other surfaces also observe their own collaborators where needed. Engine progress arrives at approximately 4 Hz. The Now Playing controller throttles time-only updates to 1 Hz and immediately publishes play, pause, and rate changes.
+
+While a lecture is loaded, the player and the Mac Playback menu offer separate backward and forward skip intervals. Both default to 15 seconds. Changes apply immediately to the app and Now Playing. The coordinator applies an explicit system skip event's interval within the lecture's time bounds. Track-only remote events use the selected intervals for lectures and navigate the queue for Music. The named Previous Lecture and Next Lecture actions navigate the course.
 
 `PlayQueue` is a value type. Shuffle permutes ordered indices rather than changing the library. The queue receives a scope's tracks and does not interpret search queries. `PlaybackEngine` is a protocol so coordinator tests can use `MockPlaybackEngine` without decoding audio.
 

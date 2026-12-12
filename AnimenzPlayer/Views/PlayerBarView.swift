@@ -2,8 +2,10 @@ import SwiftUI
 
 struct PlayerBarView: View {
     @EnvironmentObject var player: PlayerViewModel
+    @ObservedObject var sleepTimer: SleepTimer
     @State private var artwork: PlatformImage?
     @State private var showSleepTimerSheet = false
+    @State private var showSkipIntervals = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -13,7 +15,11 @@ struct PlayerBarView: View {
             nowPlayingTitle
             sleepTimerStrip
             progressSlider
-            controlButtons
+            if player.isPlayingLecture {
+                lectureControls
+            } else {
+                musicControls
+            }
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 20)
@@ -32,6 +38,22 @@ struct PlayerBarView: View {
         .sheet(isPresented: $showSleepTimerSheet) {
             SleepTimerSheet()
                 .environmentObject(player)
+        }
+        .sheet(isPresented: $showSkipIntervals) {
+            NavigationStack {
+                Form {
+                    LectureSkipOptions(player: player)
+                }
+                .navigationTitle("Skip Intervals")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showSkipIntervals = false }
+                    }
+                }
+            }
+            #if os(macOS)
+            .frame(minWidth: 320, minHeight: 175)
+            #endif
         }
     }
 
@@ -109,7 +131,7 @@ struct PlayerBarView: View {
     /// Compact countdown strip shown only when a sleep timer is active.
     @ViewBuilder
     private var sleepTimerStrip: some View {
-        if player.sleepTimer.mode != nil {
+        if sleepTimer.mode != nil {
             HStack(spacing: 8) {
                 Image(systemName: "moon.zzz.fill")
                     .font(.caption)
@@ -139,12 +161,12 @@ struct PlayerBarView: View {
     }
 
     private var sleepTimerLabel: String {
-        guard let mode = player.sleepTimer.mode else { return "" }
+        guard let mode = sleepTimer.mode else { return "" }
         switch mode {
         case .endOfTrack:
             return "Until end of track"
         case .duration:
-            let r = max(0, Int(player.sleepTimer.remaining))
+            let r = max(0, Int(sleepTimer.remaining))
             let m = r / 60
             let s = r % 60
             return String(format: "Sleep in %d:%02d", m, s)
@@ -162,65 +184,155 @@ struct PlayerBarView: View {
         }
     }
 
-    /// Keep the transport centered while showing controls for the playing collection.
-    private var controlButtons: some View {
+    private var musicControls: some View {
         HStack(spacing: 0) {
-            Group {
-                if player.isPlayingLecture {
-                    Color.clear.frame(height: 1).accessibilityHidden(true)
-                } else {
-                    shuffleButton
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            Button {
-                player.previous()
-                Haptics.play(.impactSoft)
-            } label: {
-                Image(systemName: "backward.fill")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Previous track")
-            .frame(maxWidth: .infinity)
-
-            Button {
-                player.togglePlayPause()
-            } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 48))
-                    .symbolRenderingMode(.hierarchical)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            .frame(maxWidth: .infinity)
-
-            Button {
-                player.next()
-                Haptics.play(.impactSoft)
-            } label: {
-                Image(systemName: "forward.fill")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Next track")
-            .frame(maxWidth: .infinity)
-
-            Group {
-                if player.isPlayingLecture {
-                    Button {
-                        showSleepTimerSheet = true
-                    } label: {
-                        Image(systemName: "moon")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Sleep timer")
-                } else {
-                    repeatButton
-                }
-            }
-            .frame(maxWidth: .infinity)
+            shuffleButton.frame(maxWidth: .infinity)
+            trackButton("Previous track", symbol: "backward.fill") { player.previous() }
+                .frame(maxWidth: .infinity)
+            playPauseButton.frame(maxWidth: .infinity)
+            trackButton("Next track", symbol: "forward.fill") { player.next() }
+                .frame(maxWidth: .infinity)
+            repeatButton.frame(maxWidth: .infinity)
         }
         .font(.title2)
+    }
+
+    private var lectureControls: some View {
+        ViewThatFits(in: .horizontal) {
+            #if os(macOS)
+            HStack(spacing: 6) {
+                lectureSpeedMenu.frame(minWidth: 44, maxWidth: .infinity)
+                trackButton("Previous Lecture", symbol: "backward.fill") { player.previous() }
+                    .frame(minWidth: 44, maxWidth: .infinity)
+                lectureTransport
+                trackButton("Next Lecture", symbol: "forward.fill") { player.next() }
+                    .frame(minWidth: 44, maxWidth: .infinity)
+                Button {
+                    showSleepTimerSheet = true
+                } label: {
+                    Image(systemName: timerSymbol)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sleep Timer")
+                .frame(minWidth: 44, maxWidth: .infinity)
+            }
+            #endif
+
+            HStack(spacing: 0) {
+                lectureSpeedMenu.frame(minWidth: 44, maxWidth: .infinity)
+                lectureTransport
+                lectureMoreMenu.frame(minWidth: 44, maxWidth: .infinity)
+            }
+
+            VStack(spacing: 2) {
+                lectureTransport
+                HStack {
+                    lectureSpeedMenu
+                    lectureMoreMenu
+                }
+            }
+        }
+        .font(.title2)
+    }
+
+    private var lectureTransport: some View {
+        HStack(spacing: 0) {
+            skipButton(.backward)
+            playPauseButton.frame(maxWidth: .infinity)
+            skipButton(.forward)
+        }
+    }
+
+    private var playPauseButton: some View {
+        Button {
+            player.togglePlayPause()
+        } label: {
+            Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                .font(.system(size: 48))
+                .symbolRenderingMode(.hierarchical)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+    }
+
+    private func trackButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            Haptics.play(.impactSoft)
+        } label: {
+            Image(systemName: symbol)
+                .frame(minWidth: player.isPlayingLecture ? 44 : nil, minHeight: player.isPlayingLecture ? 44 : nil)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+    }
+
+    private func skipButton(_ direction: LectureSkipDirection) -> some View {
+        let seconds = player.lectureSkipInterval(direction)
+        let isBackward = direction == .backward
+        return Button {
+            player.skipLecture(direction)
+            Haptics.play(.impactSoft)
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: isBackward ? "gobackward" : "goforward")
+                Text(seconds, format: .number)
+                    .font(.caption2.monospacedDigit())
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isBackward ? Text("Skip back \(seconds) seconds") : Text("Skip forward \(seconds) seconds"))
+        .disabled(!player.canSkipLecture)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var timerSymbol: String {
+        sleepTimer.mode == nil ? "moon" : "moon.zzz.fill"
+    }
+
+    private var lectureMoreMenu: some View {
+        Menu {
+            Button("Previous Lecture") { player.previous() }
+            Button("Next Lecture") { player.next() }
+            Button("Sleep Timer", systemImage: timerSymbol) { showSleepTimerSheet = true }
+            Button("Skip Intervals") { showSkipIntervals = true }
+        } label: {
+            Image(systemName: sleepTimer.mode == nil ? "ellipsis.circle" : "moon.zzz.fill")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .menuOrder(.fixed)
+        .accessibilityLabel("More")
+        .accessibilityValue(sleepTimer.mode == nil ? Text("") : Text("Sleep timer active"))
+    }
+
+    private var lectureSpeedMenu: some View {
+        let rate = LecturePlaybackSpeed.label(for: player.playbackRate)
+        return Menu {
+            LectureSpeedOptions(player: player)
+        } label: {
+            Text(verbatim: rate)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .menuOrder(.fixed)
+        .accessibilityLabel("Playback Speed")
+        .accessibilityValue(Text(verbatim: rate))
+        .accessibilityIdentifier("lecturePlaybackSpeed")
+        .help("Playback Speed")
     }
 
     private var shuffleButton: some View {
@@ -276,11 +388,11 @@ struct PlayerBarView: View {
 }
 
 #Preview {
-    PlayerBarView()
-        .environmentObject(
-            PlayerViewModel(
-                library: LibraryStore(autoload: false),
-                engine: AVPlayerEngine(),
-                persistence: PersistenceStore(fileURL: nil)
-            ))
+    let player = PlayerViewModel(
+        library: LibraryStore(autoload: false),
+        engine: AVPlayerEngine(),
+        persistence: PersistenceStore(fileURL: nil)
+    )
+    PlayerBarView(sleepTimer: player.sleepTimer)
+        .environmentObject(player)
 }

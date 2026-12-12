@@ -17,6 +17,8 @@ protocol PlaybackEngine: AnyObject {
     func load(url: URL) async throws
     func play()
     func pause()
+    /// Updates the preferred speed without starting paused playback.
+    func setPlaybackRate(_ rate: Double)
     func seek(to time: Double) async
     func stop()
     func captureDiagnostics()
@@ -165,6 +167,7 @@ final class AVPlayerEngine: PlaybackEngine {
 
     private func install(_ item: AVPlayerItem, generation: Int) {
         detachItem()
+        item.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: item)
         #if os(macOS)
         diagnostics?.installed(item, generation: generation)
@@ -226,6 +229,14 @@ final class AVPlayerEngine: PlaybackEngine {
         diagnostics?.command("pause")
         #endif
         player.pause()
+    }
+
+    func setPlaybackRate(_ rate: Double) {
+        let rate = Float(rate)
+        player.defaultRate = rate
+        if player.timeControlStatus != .paused {
+            player.rate = rate
+        }
     }
 
     func captureDiagnostics() {
@@ -328,6 +339,7 @@ final class AVPlayerEngine: PlaybackEngine {
         let replacement = AVPlayer()
         replacement.volume = player.volume
         replacement.isMuted = player.isMuted
+        replacement.defaultRate = player.defaultRate
         player = replacement
         observePlayer()
     }

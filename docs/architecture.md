@@ -39,7 +39,7 @@ This guide describes the current implementation. The app is a SwiftUI interface 
 
 Views observe `PlayerViewModel` for coarse state. `ScrubberSlider` observes `PlaybackProgressModel` directly; other surfaces also observe their own collaborators where needed. Engine progress arrives at approximately 4 Hz. The Now Playing controller throttles time-only updates to 1 Hz and immediately publishes play, pause, and rate changes.
 
-While a lecture is loaded, the Now Playing controller advertises separate backward and forward skip intervals, each 15 seconds by default. The coordinator applies the system event's interval within the current lecture's time bounds. Next and Previous still navigate the queue.
+While a lecture is loaded, the player and the Mac Playback menu offer separate backward and forward skip intervals. Both default to 15 seconds. Changes apply immediately to the app and Now Playing. The coordinator applies an explicit system skip event's interval within the lecture's time bounds. Track-only remote events use the selected intervals for lectures and navigate the queue for Music. The named Previous Lecture and Next Lecture actions navigate the course.
 
 `PlayQueue` is a value type. Shuffle permutes ordered indices rather than changing the library. The queue receives a scope's tracks and does not interpret search queries. `PlaybackEngine` is a protocol so coordinator tests can use `MockPlaybackEngine` without decoding audio.
 

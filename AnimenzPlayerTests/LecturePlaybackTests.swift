@@ -178,12 +178,12 @@ final class LecturePlaybackTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let initial = LecturePlaybackPreferences(defaults: defaults)
+        var initial = LecturePlaybackPreferences(defaults: defaults)
         XCTAssertEqual(initial.skipBackward, 15)
         XCTAssertEqual(initial.skipForward, 15)
 
-        defaults.set(10.0, forKey: "lectureSkipBackwardSeconds")
-        defaults.set(30.0, forKey: "lectureSkipForwardSeconds")
+        initial.setSkipInterval(10, for: .backward)
+        initial.setSkipInterval(30, for: .forward)
         let reopened = LecturePlaybackPreferences(defaults: UserDefaults(suiteName: suite))
         XCTAssertEqual(reopened.skipBackward, 10)
         XCTAssertEqual(reopened.skipForward, 30)
@@ -192,6 +192,51 @@ final class LecturePlaybackTests: XCTestCase {
         let invalid = LecturePlaybackPreferences(defaults: defaults)
         XCTAssertEqual(invalid.skipBackward, 15)
         XCTAssertEqual(invalid.skipForward, 30)
+    }
+
+    func testTrackCommandsUseLectureIntervalsAndExplicitNavigationChangesLectures() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let course = try installCourse(in: fixture)
+        let nowPlaying = NowPlayingController()
+        let (player, engine) = makePlayer(fixture, nowPlaying: nowPlaying)
+        player.playLecture(course.tracks[1], in: course)
+        await player.playbackTask?.value
+        player.togglePlayPause()
+
+        player.setLectureSkipInterval(10, for: .backward)
+        player.setLectureSkipInterval(30, for: .forward)
+        player.setLectureSkipInterval(12, for: .forward)
+        let commands = MPRemoteCommandCenter.shared()
+        XCTAssertEqual(commands.skipBackwardCommand.preferredIntervals, [10])
+        XCTAssertEqual(commands.skipForwardCommand.preferredIntervals, [30])
+
+        engine.simulateTimeTick(20)
+        let backward = expectation(description: "accessory Previous seeks backward")
+        engine.onSeek = { backward.fulfill() }
+        nowPlaying.onCommand?(.previous)
+        await fulfillment(of: [backward], timeout: 2)
+
+        let forward = expectation(description: "accessory Next seeks forward")
+        engine.onSeek = { forward.fulfill() }
+        nowPlaying.onCommand?(.next)
+        await fulfillment(of: [forward], timeout: 2)
+
+        let inApp = expectation(description: "on-screen skip uses the same interval")
+        engine.onSeek = { inApp.fulfill() }
+        player.skipLecture(.backward)
+        await fulfillment(of: [inApp], timeout: 2)
+        XCTAssertEqual(engine.seekTargets, [10, 40, 30])
+        XCTAssertEqual(player.currentTrack, course.tracks[1])
+        XCTAssertFalse(player.isPlaying)
+
+        engine.onSeek = nil
+        player.previous()
+        await player.playbackTask?.value
+        XCTAssertEqual(player.currentTrack, course.tracks[0])
+        player.next()
+        await player.playbackTask?.value
+        XCTAssertEqual(player.currentTrack, course.tracks[1])
     }
 
     func testRemoteLectureSkipsClampWhilePaused() async throws {

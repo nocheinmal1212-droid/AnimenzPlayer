@@ -51,6 +51,7 @@ final class PlayerViewModel: ObservableObject {
     var favorites: Set<URL> { Set(favoriteTracks.map(\.url)) }
     var recentlyPlayed: [URL] { recentlyPlayedTracks.map(\.url) }
     var lectureDefaultSpeed: Double { lecturePreferences.defaultSpeed }
+    var canSkipLecture: Bool { isPlayingLecture && duration.isFinite && duration > 0 }
     var currentLectureSpeedOverride: Double? {
         currentTrack?.courseID.flatMap(lecturePreferences.override(for:))
     }
@@ -205,7 +206,7 @@ final class PlayerViewModel: ObservableObject {
         logContext("intent.previous", ["source": source])
         // >3s in: restart current track instead of going back — matches
         // iOS Music and the original app's behavior.
-        if progress > 3 {
+        if !isPlayingLecture, progress > 3 {
             seek(to: 0, source: source)
             return
         }
@@ -224,15 +225,29 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    private func skipLecture(_ direction: LectureSkipDirection, seconds: Double) {
-        guard isPlayingLecture, playbackTask == nil, duration.isFinite, duration > 0, progress.isFinite else { return }
+    func skipLecture(_ direction: LectureSkipDirection, source: String = "interface") {
+        skipLecture(direction, seconds: Double(lectureSkipInterval(direction)), source: source)
+    }
+
+    private func skipLecture(_ direction: LectureSkipDirection, seconds: Double, source: String) {
+        guard canSkipLecture, playbackTask == nil, progress.isFinite, seconds.isFinite, seconds > 0 else { return }
         let offset = direction == .backward ? -seconds : seconds
         let target = min(max(progress + offset, 0), duration)
         guard target != progress else { return }
-        seek(to: target, source: "remote")
+        seek(to: target, source: source)
     }
 
     // MARK: - Preferences and timer intents
+
+    func lectureSkipInterval(_ direction: LectureSkipDirection) -> Int {
+        lecturePreferences.skipInterval(direction)
+    }
+
+    func setLectureSkipInterval(_ seconds: Int, for direction: LectureSkipDirection) {
+        guard LecturePlaybackPreferences.skipIntervals.contains(seconds), seconds != lectureSkipInterval(direction) else { return }
+        lecturePreferences.setSkipInterval(seconds, for: direction)
+        updateLectureCommands()
+    }
 
     func setLectureDefaultSpeed(_ speed: Double) {
         guard let speed = LecturePlaybackSpeed.validated(speed), speed != lectureDefaultSpeed else { return }
@@ -401,10 +416,20 @@ final class PlayerViewModel: ObservableObject {
             case .play: self.requestPlay()
             case .pause: self.pausePlayback()
             case .toggle: self.togglePlayPause(source: "remote")
-            case .next: self.next(source: "remote")
-            case .previous: self.previous(source: "remote")
+            case .next:
+                if self.isPlayingLecture {
+                    self.skipLecture(.forward, source: "remote")
+                } else {
+                    self.next(source: "remote")
+                }
+            case .previous:
+                if self.isPlayingLecture {
+                    self.skipLecture(.backward, source: "remote")
+                } else {
+                    self.previous(source: "remote")
+                }
             case .seek(let t): self.seek(to: t, source: "remote")
-            case .skipLecture(let direction, let seconds): self.skipLecture(direction, seconds: seconds)
+            case .skipLecture(let direction, let seconds): self.skipLecture(direction, seconds: seconds, source: "remote")
             case .changePlaybackRate(let rate): self.setCurrentLectureSpeedOverride(rate)
             }
         }
@@ -580,10 +605,14 @@ final class PlayerViewModel: ObservableObject {
     private func commitTrack(_ track: Track) {
         currentTrack = track
         updatePlaybackRate()
+        updateLectureCommands()
+    }
+
+    private func updateLectureCommands() {
         nowPlaying.updateLectureCommands(
             enabled: isPlayingLecture,
-            skipBackward: lecturePreferences.skipBackward,
-            skipForward: lecturePreferences.skipForward
+            skipBackward: lectureSkipInterval(.backward),
+            skipForward: lectureSkipInterval(.forward)
         )
     }
 

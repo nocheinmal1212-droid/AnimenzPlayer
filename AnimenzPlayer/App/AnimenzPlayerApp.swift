@@ -156,11 +156,23 @@ struct PlaybackCommands: Commands {
             }
             .keyboardShortcut(.space, modifiers: [])
 
-            Button("Next Track") { player.next(source: "menu_or_keyboard") }
+            Button(player.isPlayingLecture ? "Next Lecture" : "Next Track") { player.next(source: "menu_or_keyboard") }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
 
-            Button("Previous Track") { player.previous(source: "menu_or_keyboard") }
+            Button(player.isPlayingLecture ? "Previous Lecture" : "Previous Track") { player.previous(source: "menu_or_keyboard") }
                 .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
+
+            Button("Skip Back \(player.lectureSkipInterval(.backward)) Seconds") { skipLecture(.backward) }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!player.canSkipLecture)
+
+            Button("Skip Forward \(player.lectureSkipInterval(.forward)) Seconds") { skipLecture(.forward) }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!player.canSkipLecture)
+
+            Menu("Skip Intervals") {
+                LectureSkipOptions(player: player)
+            }
 
             Button("Increase Lecture Speed") { player.stepLectureSpeed(by: 1) }
                 .keyboardShortcut(.upArrow, modifiers: [.option, .command])
@@ -195,6 +207,11 @@ struct PlaybackCommands: Commands {
             Button("Export Debug Log…") { player.exportDebugLog() }
                 .disabled(diagnostics.isExporting)
         }
+    }
+
+    private func skipLecture(_ direction: LectureSkipDirection) {
+        if NSApp.currentEvent?.type == .keyDown, NSApp.keyWindow?.firstResponder is NSTextView { return }
+        player.skipLecture(direction, source: "menu_or_keyboard")
     }
 }
 

@@ -1,6 +1,7 @@
 import Foundation
 
 struct LecturePlaybackPreferences {
+    static let skipIntervals = [5, 10, 15, 30, 45, 60]
     private static let defaultKey = "lectureDefaultSpeed"
     private static let overridesKey = "lectureCourseSpeedOverrides"
     private static let skipBackwardKey = "lectureSkipBackwardSeconds"
@@ -9,8 +10,8 @@ struct LecturePlaybackPreferences {
     private let defaults: UserDefaults?
     private(set) var defaultSpeed: Double
     private var overrides: [String: Double]
-    let skipBackward: Double
-    let skipForward: Double
+    private(set) var skipBackward: Int
+    private(set) var skipForward: Int
 
     init(defaults: UserDefaults?) {
         self.defaults = defaults
@@ -37,8 +38,22 @@ struct LecturePlaybackPreferences {
         defaults?.set(overrides, forKey: Self.overridesKey)
     }
 
-    private static func skipInterval(_ seconds: Double?) -> Double {
-        guard let seconds, seconds.isFinite, seconds > 0 else { return 15 }
-        return seconds
+    func skipInterval(_ direction: LectureSkipDirection) -> Int {
+        direction == .backward ? skipBackward : skipForward
+    }
+
+    mutating func setSkipInterval(_ seconds: Int, for direction: LectureSkipDirection) {
+        switch direction {
+        case .backward:
+            skipBackward = seconds
+            defaults?.set(seconds, forKey: Self.skipBackwardKey)
+        case .forward:
+            skipForward = seconds
+            defaults?.set(seconds, forKey: Self.skipForwardKey)
+        }
+    }
+
+    private static func skipInterval(_ seconds: Double?) -> Int {
+        Self.skipIntervals.first { Double($0) == seconds } ?? 15
     }
 }

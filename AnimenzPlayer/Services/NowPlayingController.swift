@@ -163,7 +163,7 @@ final class NowPlayingController {
 
     // MARK: - Remote commands
 
-    func updateLectureCommands(enabled: Bool, skipBackward: Double, skipForward: Double) {
+    func updateLectureCommands(enabled: Bool, skipBackward: Int, skipForward: Int) {
         commands.changePlaybackRateCommand.isEnabled = enabled
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBackward)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForward)]
